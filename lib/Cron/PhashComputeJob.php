@@ -263,8 +263,9 @@ class PhashComputeJob extends TimedJob
         // wildcards and therefore escaped.
         $userFiles = $this->db->escapeLikeParameter('files/') . '%';
         $groupFolders = $this->db->escapeLikeParameter('__groupfolders/') . '%';
-        $groupFolderTrash = $this->db->escapeLikeParameter('__groupfolders/trash/') . '%';
-        $groupFolderVersions = $this->db->escapeLikeParameter('__groupfolders/versions/') . '%';
+        // notLike() has no ESCAPE clause on SQLite, an unescaped underscore is a harmless wildcard here.
+        $groupFolderTrash = '__groupfolders/trash/%';
+        $groupFolderVersions = '__groupfolders/versions/%';
 
         $qb = $this->db->getQueryBuilder();
         $qb->select('fc.fileid', 'fc.path')

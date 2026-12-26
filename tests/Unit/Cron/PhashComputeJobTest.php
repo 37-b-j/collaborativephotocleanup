@@ -138,8 +138,8 @@ class PhashComputeJobTest extends TestCase {
             ['fc.path', '\\_\\_groupfolders/%'],
         ], $this->q['like']);
         $this->assertSame([
-            ['fc.path', '\\_\\_groupfolders/trash/%'],
-            ['fc.path', '\\_\\_groupfolders/versions/%'],
+            ['fc.path', '__groupfolders/trash/%'],
+            ['fc.path', '__groupfolders/versions/%'],
         ], $this->q['notLike']);
 
         // Only parameters with the expected hash conditions besides the filters.
