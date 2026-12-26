@@ -24,7 +24,7 @@ cd js && npm ci && npm run build
 
 ## Checks
 
-- `npm run type-check` in `js/` (30 known errors in v1.0.32; do not add new ones).
+- `npm run type-check` in `js/` must report 0 errors.
 - `php -l` on every changed PHP file.
 - There are no automated tests yet.
 

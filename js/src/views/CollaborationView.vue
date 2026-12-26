@@ -99,7 +99,7 @@
 import { previewUrl } from "../utils/previewUrl"
 import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useFolderStore } from "@/stores/folderStore"
-import { useConsensusStore, type ConsensusTab } from "@/stores/consensusStore"
+import { useConsensusStore, type ConsensusTab, type ConsensusFile } from "@/stores/consensusStore"
 import { generateUrl, getCSRFToken } from "@/utils/helpers"
 
 const folderStore = useFolderStore()
