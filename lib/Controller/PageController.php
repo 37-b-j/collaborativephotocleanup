@@ -25,7 +25,6 @@ class PageController extends Controller {
         \OCP\Util::addHeader("meta", ["name" => "apple-mobile-web-app-title", "content" => "PhotoCleanup"]);
         \OCP\Util::addHeader("meta", ["name" => "mobile-web-app-capable", "content" => "yes"]);
         \OCP\Util::addHeader("meta", ["name" => "theme-color", "content" => "#1976d2"]);
-        \OCP\Util::addHeader("link", ["rel" => "manifest", "href" => \OC::$WEBROOT . "/apps/collaborativephotocleanup/manifest.json"]);
         \OCP\Util::addHeader("link", ["rel" => "icon", "type" => "image/png", "sizes" => "192x192", "href" => \OC::$WEBROOT . "/apps/collaborativephotocleanup/img/icon-192.png"]);
         \OCP\Util::addHeader("link", ["rel" => "apple-touch-icon", "href" => \OC::$WEBROOT . "/apps/collaborativephotocleanup/img/icon-192.png"]);
         
