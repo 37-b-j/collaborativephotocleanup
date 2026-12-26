@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Faces from Recognize**: The cluster favorite is now the photo with the most faces detected by the Recognize app (per user), ties go to the largest file. The EXIF-based face count (always 0) was removed.
+- **Without Recognize**: Clustering keeps working, face counts are 0.
+- **Tests**: Added PHPUnit setup (`composer install && composer test`).
+
 ## v1.0.14
 
 - **Forced delete**: Removed consensus guard from cleanup execute — admin can force-delete without full team consensus

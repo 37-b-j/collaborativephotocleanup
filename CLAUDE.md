@@ -26,7 +26,7 @@ cd js && npm ci && npm run build
 
 - `npm run type-check` in `js/` must report 0 errors.
 - `php -l` on every changed PHP file.
-- There are no automated tests yet.
+- `composer install && composer test` must pass (PHPUnit, `tests/Unit/`).
 
 ## Release
 
@@ -37,9 +37,12 @@ cd js && npm ci && npm run build
 
 ## Known limitations
 
-- The face count currently comes from EXIF MakerNote/XMP data only
-  (`PhashComputeJob::countFaces`, `ClusterService::countFacesFromEXIF`).
-  It does not use the Recognize app.
+- The face count comes from the Recognize app (`recognize_face_detections`,
+  via `FaceCountService`), counted per logged-in user. Every detected face
+  counts, also without name or cluster. Without Recognize (or before it has
+  analysed a photo) the face count is 0 and the largest image becomes the
+  favorite. The `face_count` column in `photocleanup_clusters` is no longer
+  read or written.
 
 ## Rules
 

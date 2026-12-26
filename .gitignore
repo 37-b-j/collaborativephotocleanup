@@ -24,6 +24,9 @@ Thumbs.db
 # Composer
 composer.lock
 
+# PHPUnit
+.phpunit.cache/
+
 # Environment
 .env
 .env.local

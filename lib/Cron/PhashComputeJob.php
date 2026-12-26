@@ -95,9 +95,8 @@ class PhashComputeJob extends TimedJob
                 if (empty($content)) continue;
                 $phash = $this->phashCalculator->calculateFromContent($content);
                 if ($phash === null) continue;
-                $faceCount = $this->countFaces($content);
                 $clusterUid = substr(md5($phash . $fileId), 0, 32);
-                $this->upsertClusterRecord($fileId, $phash, $clusterUid, $folderPath, $now, $faceCount);
+                $this->upsertClusterRecord($fileId, $phash, $clusterUid, $folderPath, $now);
                 $processed++;
             } catch (\Throwable $e) {
                 $this->logger->error('PhashComputeJob computeAndStoreBatch Fehler (fileId=' . $fileId . '): ' . $e->getMessage(), ['exception' => $e]);
@@ -106,7 +105,7 @@ class PhashComputeJob extends TimedJob
         return $processed;
     }
 
-    private function upsertClusterRecord(int $fileId, string $phash, string $clusterUid, ?string $folderPath, string $now, int $faceCount = 0): void
+    private function upsertClusterRecord(int $fileId, string $phash, string $clusterUid, ?string $folderPath, string $now): void
     {
         $qb = $this->db->getQueryBuilder();
         $qb->select('id', 'phash')
@@ -121,7 +120,6 @@ class PhashComputeJob extends TimedJob
                 $uq->update('photocleanup_clusters')
                     ->set('phash', $uq->createNamedParameter($phash, \PDO::PARAM_STR))
                     ->set('cluster_uid', $uq->createNamedParameter($clusterUid))
-                    ->set('face_count', $uq->createNamedParameter($faceCount, \PDO::PARAM_INT))
                     ->set('processed_at', $uq->createNamedParameter($now))
                     ->where($uq->expr()->eq('id', $uq->createNamedParameter((int)$existing['id'], \PDO::PARAM_INT)));
                 $uq->executeStatement();
@@ -133,7 +131,6 @@ class PhashComputeJob extends TimedJob
                     'cluster_uid' => $iq->createNamedParameter($clusterUid),
                     'file_id' => $iq->createNamedParameter($fileId, \PDO::PARAM_INT),
                     'phash' => $iq->createNamedParameter($phash, \PDO::PARAM_STR),
-                    'face_count' => $iq->createNamedParameter($faceCount, \PDO::PARAM_INT),
                     'is_favorite' => $iq->createNamedParameter(false, \PDO::PARAM_BOOL),
                     'folder_path' => $iq->createNamedParameter($folderPath),
                     'processed_at' => $iq->createNamedParameter($now),
@@ -327,28 +324,4 @@ class PhashComputeJob extends TimedJob
             ->where($qb->expr()->eq('id', $qb->createNamedParameter($scanId, \PDO::PARAM_INT)));
         $qb->executeStatement();
     }
-    private function countFaces(string $imageData): int {
-        $tmp = tmpfile();
-        if (!$tmp) return 0;
-        $path = stream_get_meta_data($tmp)["uri"];
-        fwrite($tmp, $imageData);
-        $exif = @exif_read_data($path, "FILE", true);
-        fclose($tmp);
-        if (!$exif) return 0;
-        if (isset($exif["MakerNote"])) {
-            $maker = serialize($exif["MakerNote"]);
-            $faceCount = substr_count($maker, "Face");
-            if ($faceCount > 0) return $faceCount;
-        }
-        if (isset($exif["XMLPacket"])) {
-            $xmp = $exif["XMLPacket"];
-            if (preg_match_all("/mwg-rs:RegionList/", $xmp, $matches)) {
-                return count($matches[0]);
-            }
-            $faceCount = substr_count($xmp, "mwg-rs:Region");
-            if ($faceCount > 0) return $faceCount;
-        }
-        return 0;
-    }
-
 }
