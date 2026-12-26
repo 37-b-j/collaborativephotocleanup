@@ -180,15 +180,15 @@
           @pointerdown="onPointerDown" @pointermove="onPointerMove"
           @pointerup="onPointerUp" @pointercancel="onPointerUp">
           <div :class="['image-card', swipeClass]" ref="imageCard" style="cursor:pointer">
-            <img :src="currentImage.url" :alt="currentImage.name" draggable="false" @dragstart.prevent @error="onImageError" />
+            <img :src="currentImage!.url" :alt="currentImage!.name" draggable="false" @dragstart.prevent @error="onImageError" />
             <div :class="['vote-indicator', 'keep', { show: swipeDir === 'right' }]">BEHALTEN</div>
             <div :class="['vote-indicator', 'delete', { show: swipeDir === 'left' }]">LÖSCHEN</div>
             <div :class="['vote-indicator', 'skip', { show: swipeDir === 'up' }]">ÜBERSPRINGEN</div>
           </div>
         </div>
         <div class="image-info">
-          <div class="name">{{ currentImage.name }}</div>
-          <div class="meta">{{ formatSize(currentImage.size) }}</div>
+          <div class="name">{{ currentImage!.name }}</div>
+          <div class="meta">{{ formatSize(currentImage!.size) }}</div>
         </div>
         <div class="vote-buttons">
           <button class="vote-btn delete" @click="vote('delete')" :disabled="animating">Löschen</button>
@@ -225,8 +225,8 @@ import { useFolderStore } from "@/stores/folderStore"
 
 const folderStore = useFolderStore()
 
-interface SwipeImage { id: number; name: string; url: string; size: number; path: string }
-interface ClusterImage { fileId: number; name: string; size: number; mimeType: string; path: string; faces?: number }
+interface SwipeImage { id: number; name: string; url: string; size: number; path: string; _origUrl?: string }
+interface ClusterImage { fileId: number; name: string; size: number; mimeType: string; path: string; faces?: number; _origUrl?: string }
 interface Cluster { id: number; images: ClusterImage[]; count: number; favorite: ClusterImage; totalFaces: number }
 
 type ViewMode = 'swipe' | 'cluster-card' | 'overview'
@@ -325,7 +325,7 @@ function formatSize(b: number): string {
 }
 function onImageError(e: Event) {
   const img = e.target as HTMLImageElement
-  img.src = previewUrl(currentImage.value?.id, 512, 512)
+  img.src = previewUrl(currentImage.value?.id as number, 512, 512)
 }
 function getDeckImages(): ClusterImage[] {
   if (!currentCluster.value) return []
@@ -817,7 +817,7 @@ function onSwipeImgLoaded(e: Event) {
   img.src = url
 }
 
-function openSwipeDetail(img, idx) {
+function openSwipeDetail(img: SwipeImage, idx: number) {
   swipeDetailIndex.value = idx
   swipeHiresUrl.value = hiresLoaded.has(img.id) ? hiresUrlFor(img.id) : ""
   swipeDetailImage.value = { ...img, _origUrl: "" }

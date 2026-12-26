@@ -4,6 +4,7 @@ vendor/
 
 # Build output (Vite nested)
 js/collaborativephotocleanup/
+js/tsconfig.tsbuildinfo
 
 # IDE
 .vscode/
