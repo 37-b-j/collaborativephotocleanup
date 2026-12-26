@@ -16,18 +16,21 @@ class ClusterService {
     private IDBConnection $db;
     private LoggerInterface $logger;
     private PhashCalculator $phashCalculator;
+    private FaceCountService $faceCountService;
 
     public function __construct(
         IRootFolder $rootFolder,
         IUserSession $userSession,
         IDBConnection $db,
         PhashCalculator $phashCalculator,
+        FaceCountService $faceCountService,
         ?LoggerInterface $logger = null
     ) {
         $this->rootFolder = $rootFolder;
         $this->userSession = $userSession;
         $this->db = $db;
         $this->phashCalculator = $phashCalculator;
+        $this->faceCountService = $faceCountService;
         $this->logger = $logger ?? \OCP\Server::get(LoggerInterface::class);
     }
 
@@ -35,35 +38,6 @@ class ClusterService {
         $user = $this->userSession->getUser();
         if (!$user) throw new \RuntimeException("Not logged in");
         return $this->rootFolder->getUserFolder($user->getUID());
-    }
-
-    public function countFacesFromEXIF(string $imageData): int {
-        $tmp = tmpfile();
-        if (!$tmp) return 0;
-        $path = stream_get_meta_data($tmp)["uri"];
-        fwrite($tmp, $imageData);
-
-        $exif = @exif_read_data($path, "FILE", true);
-        fclose($tmp);
-
-        if (!$exif) return 0;
-
-        if (isset($exif["MakerNote"])) {
-            $maker = serialize($exif["MakerNote"]);
-            $faceCount = substr_count($maker, "Face");
-            if ($faceCount > 0) return $faceCount;
-        }
-
-        if (isset($exif["XMLPacket"])) {
-            $xmp = $exif["XMLPacket"];
-            if (preg_match_all("/mwg-rs:RegionList/", $xmp, $matches)) {
-                return count($matches[0]);
-            }
-            $faceCount = substr_count($xmp, "mwg-rs:Region");
-            if ($faceCount > 0) return $faceCount;
-        }
-
-        return 0;
     }
 
     private static function ufFind(array &$parent, int $x): int {
@@ -87,7 +61,7 @@ class ClusterService {
         try {
             $placeholders = implode(",", array_fill(0, count($fileIds), "?"));
             $stmt = $this->db->executeQuery(
-                "SELECT file_id, phash, face_count FROM oc_photocleanup_clusters WHERE file_id IN ($placeholders)",
+                "SELECT file_id, phash FROM oc_photocleanup_clusters WHERE file_id IN ($placeholders)",
                 $fileIds,
                 array_fill(0, count($fileIds), \PDO::PARAM_INT)
             );
@@ -96,7 +70,6 @@ class ClusterService {
                 if ($hash !== '' && $hash !== '0') {
                     $result[(int)$row["file_id"]] = [
                         'phash' => $hash,
-                        'face_count' => (int)($row['face_count'] ?? 0),
                     ];
                 }
             }
@@ -107,7 +80,7 @@ class ClusterService {
         return $result;
     }
 
-    private function storePHash(int $fileId, string $phash, string $folderPath, int $faceCount = 0): void {
+    private function storePHash(int $fileId, string $phash, string $folderPath): void {
         try {
             $now = (new \DateTime())->format("Y-m-d H:i:s");
             $clusterUid = substr(md5($phash . $fileId), 0, 32);
@@ -122,7 +95,6 @@ class ClusterService {
                 $uq->update("photocleanup_clusters")
                     ->set("phash", $uq->createNamedParameter($phash, \PDO::PARAM_STR))
                     ->set("cluster_uid", $uq->createNamedParameter($clusterUid))
-                    ->set("face_count", $uq->createNamedParameter($faceCount, \PDO::PARAM_INT))
                     ->set("processed_at", $uq->createNamedParameter($now))
                     ->where($uq->expr()->eq("id", $uq->createNamedParameter((int)$existing["id"], \PDO::PARAM_INT)));
                 $uq->executeStatement();
@@ -133,7 +105,6 @@ class ClusterService {
                         "cluster_uid" => $iq->createNamedParameter($clusterUid),
                         "file_id" => $iq->createNamedParameter($fileId, \PDO::PARAM_INT),
                         "phash" => $iq->createNamedParameter($phash, \PDO::PARAM_STR),
-                        "face_count" => $iq->createNamedParameter($faceCount, \PDO::PARAM_INT),
                         "is_favorite" => $iq->createNamedParameter(false, \PDO::PARAM_BOOL),
                         "folder_path" => $iq->createNamedParameter($folderPath),
                         "processed_at" => $iq->createNamedParameter($now),
@@ -167,6 +138,13 @@ class ClusterService {
             $fileIds = array_map(fn($img) => $img["node"]->getId(), $images);
             $cachedHashes = $this->getCachedPHashes($fileIds);
 
+            // Face counts come from the Recognize app, fetched once for all images
+            // of the folder and the logged-in user. Missing entries mean 0 faces.
+            $user = $this->userSession->getUser();
+            $faceCounts = $user !== null
+                ? $this->faceCountService->getFaceCounts($fileIds, $user->getUID())
+                : [];
+
             $uncachedCount = 0;
             $computedCount = 0;
             $totalImages = count($images);
@@ -178,7 +156,6 @@ class ClusterService {
 
                 if ($cached !== null) {
                     $hash = $cached['phash'];
-                    $faceCount = $cached['face_count'];
                 } else {
                     if ($computedCount >= self::MAX_ON_DEMAND_HASHES) {
                         $uncachedCount++;
@@ -188,8 +165,7 @@ class ClusterService {
                         $content = $img["node"]->getContent();
                         $hash = $this->phashCalculator->calculateFromContent($content);
                         if ($hash === null) continue;
-                        $faceCount = $this->countFacesFromEXIF($content);
-                        $this->storePHash($fileId, $hash, $img["node"]->getParent()->getPath(), $faceCount);
+                        $this->storePHash($fileId, $hash, $img["node"]->getParent()->getPath());
                         $computedCount++;
                     } catch (\Exception $e) {
                         $this->logger->error('ClusterService findClusters hash Fehler (fileId=' . $fileId . '): ' . $e->getMessage(), ['exception' => $e]);
@@ -200,7 +176,7 @@ class ClusterService {
                 $hashes[] = [
                     "index" => $index,
                     "hash" => $hash,
-                    "faces" => $faceCount,
+                    "faces" => $faceCounts[$fileId] ?? 0,
                 ];
             }
 
