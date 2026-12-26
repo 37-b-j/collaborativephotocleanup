@@ -139,6 +139,59 @@ class ClusterServiceTest extends TestCase {
         $this->assertSame(0, $cluster['totalFaces']);
     }
 
+    /** T1: 2/2/1 faces -> both photos with 2 faces are favorites, largest first. */
+    public function testTiedFaceCountsGiveSeveralFavorites(): void {
+        $result = $this->runFindClusters(
+            [
+                ['id' => 1, 'size' => 100, 'hash' => self::HASH],   // 2 faces, small
+                ['id' => 2, 'size' => 9000, 'hash' => self::HASH],  // 1 face, large
+                ['id' => 3, 'size' => 500, 'hash' => self::HASH],   // 2 faces, larger
+            ],
+            [1 => 2, 2 => 1, 3 => 2]
+        );
+
+        $this->assertCount(1, $result['clusters']);
+        $cluster = $result['clusters'][0];
+        $this->assertSame([3, 1, 2], array_column($cluster['images'], 'fileId'));
+        $this->assertSame(3, $cluster['favorite']['fileId']);
+        $this->assertSame([3, 1], $cluster['favorites']);
+        $this->assertContains($cluster['favorite']['fileId'], $cluster['favorites']);
+    }
+
+    /** T2: no faces at all -> only the largest photo is a favorite. */
+    public function testNoFacesGivesOnlyLargestAsFavorite(): void {
+        $result = $this->runFindClusters(
+            [
+                ['id' => 1, 'size' => 100, 'hash' => self::HASH],
+                ['id' => 2, 'size' => 9000, 'hash' => self::HASH],
+                ['id' => 3, 'size' => 500, 'hash' => self::HASH],
+            ]
+        );
+
+        $this->assertCount(1, $result['clusters']);
+        $cluster = $result['clusters'][0];
+        $this->assertSame(2, $cluster['favorite']['fileId']);
+        $this->assertSame([2], $cluster['favorites']);
+    }
+
+    /** T3: Recognize query throws -> like T2, only the largest photo is a favorite. */
+    public function testRecognizeFailureGivesOnlyLargestAsFavorite(): void {
+        $result = $this->runFindClusters(
+            [
+                ['id' => 1, 'size' => 100, 'hash' => self::HASH],
+                ['id' => 2, 'size' => 9000, 'hash' => self::HASH],
+                ['id' => 3, 'size' => 500, 'hash' => self::HASH],
+            ],
+            [1 => 3, 3 => 3],
+            new \RuntimeException('no such table: recognize_face_detections')
+        );
+
+        $this->assertCount(1, $result['clusters']);
+        $cluster = $result['clusters'][0];
+        $this->assertSame(2, $cluster['favorite']['fileId']);
+        $this->assertSame([2], $cluster['favorites']);
+    }
+
     /** U7 (part 2): distance > threshold -> no cluster; distance <= threshold -> cluster. */
     public function testImagesBeyondThresholdDoNotCluster(): void {
         $a = str_repeat('0', 64);

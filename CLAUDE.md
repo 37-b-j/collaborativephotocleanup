@@ -30,7 +30,8 @@ cd js && npm ci && npm run build
 
 ## Release
 
-1. Bump the version in `appinfo/info.xml` and `js/package.json`.
+1. Bump the version in `appinfo/info.xml`, `js/package.json` and
+   `js/package-lock.json` (top-level `version` and `packages[""].version`).
 2. Bump `CACHE_NAME` (`photocleanup-vN`) in `sw.js` AND `js/public/sw.js`.
    The two files are not identical, so edit each one separately.
 3. Update `CHANGELOG.md`.
@@ -43,6 +44,13 @@ cd js && npm ci && npm run build
   analysed a photo) the face count is 0 and the largest image becomes the
   favorite. The `face_count` column in `photocleanup_clusters` is no longer
   read or written.
+- Several photos can be favorites (`favorites` in the cluster API) when they
+  share the highest face count (at least 1). Without faces only the largest
+  photo is a favorite.
+- The background scan (`PhashComputeJob`) only hashes images under `files/`
+  and `__groupfolders/` (without group folder trash and versions). Images in
+  other storages (e.g. external storage outside these paths) are only hashed
+  on demand when a folder is opened or scanned.
 
 ## Rules
 
