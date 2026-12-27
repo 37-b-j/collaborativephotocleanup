@@ -150,15 +150,19 @@ function mergeFaces(faces) {
   return kept;
 }
 
-/** D3: whole image first, then 2x2 tiles with 25 % overlap. */
+/** D3: whole image, then 2x2 and 4x4 tiles (25 % overlap), finds faces from about 4 % of the image width. */
 function findFaces(source) {
   const W = source.width, H = source.height;
   const all = detectRegion(source, 0, 0, W, H, W, H).map((f) => ({ ...f, whole: true }));
-  const tw = W / (2 - TILE_OVERLAP);
-  const th = H / (2 - TILE_OVERLAP);
-  for (const ty of [0, H - th]) {
-    for (const tx of [0, W - tw]) {
-      for (const f of detectRegion(source, tx, ty, tw, th, tw, th)) all.push({ ...f, whole: false });
+  for (const n of [2, 4]) {
+    const tw = W / (n - (n - 1) * TILE_OVERLAP);
+    const th = H / (n - (n - 1) * TILE_OVERLAP);
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) {
+        const tx = col * tw * (1 - TILE_OVERLAP);
+        const ty = row * th * (1 - TILE_OVERLAP);
+        for (const f of detectRegion(source, tx, ty, tw, th, tw, th)) all.push({ ...f, whole: false });
+      }
     }
   }
   return mergeFaces(all);

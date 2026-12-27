@@ -17,6 +17,8 @@ const els = {
   cards: $('cards'),
   limit: $('blink-limit'),
   limitValue: $('blink-limit-value'),
+  blind: $('blind-mode'),
+  heading: $('result-heading'),
   counter: $('counter'),
   resetCounter: $('reset-counter'),
 };
@@ -188,9 +190,9 @@ function renderSuggestion(best, ranked) {
   }
 }
 
-function renderCard(photo, position, maxSharp, limit) {
+function renderCard(photo, position, maxSharp, limit, blind) {
   const card = el('li', 'card');
-  if (photo.id === suggestedId) card.classList.add('suggested');
+  if (!blind && photo.id === suggestedId) card.classList.add('suggested');
   if (photo.id === favoriteId) card.classList.add('favorite');
 
   const img = el('img', 'card-img');
@@ -200,20 +202,22 @@ function renderCard(photo, position, maxSharp, limit) {
   card.appendChild(img);
 
   const body = el('div', 'card-body');
-  body.appendChild(el('p', 'card-title', position + '. ' + photo.name));
-  const s = photo.score;
-  const facts = el('dl', 'facts');
-  const add = (label, value) => {
-    facts.appendChild(el('dt', '', label));
-    facts.appendChild(el('dd', '', value));
-  };
-  add('Gesichter', String(s.count));
-  add('Augen', eyesText(s));
-  add('Lächeln', s.count > 0 ? percent(s.smile) : '–');
-  add('Schärfe', maxSharp > 0 ? percent(s.sharp / maxSharp) : '–');
-  body.appendChild(facts);
+  body.appendChild(el('p', 'card-title', blind ? photo.name : position + '. ' + photo.name));
+  if (!blind) {
+    const s = photo.score;
+    const facts = el('dl', 'facts');
+    const add = (label, value) => {
+      facts.appendChild(el('dt', '', label));
+      facts.appendChild(el('dd', '', value));
+    };
+    add('Gesichter', String(s.count));
+    add('Augen', eyesText(s));
+    add('Lächeln', s.count > 0 ? percent(s.smile) : '–');
+    add('Schärfe', maxSharp > 0 ? percent(s.sharp / maxSharp) : '–');
+    body.appendChild(facts);
 
-  if (photo.faces.length > 0) body.appendChild(faceList(photo, limit));
+    if (photo.faces.length > 0) body.appendChild(faceList(photo, limit));
+  }
 
   const btn = el('button', 'fav-btn', photo.id === favoriteId ? 'Mein Favorit (gewählt)' : 'Mein Favorit');
   btn.type = 'button';
@@ -244,11 +248,21 @@ function renderResult() {
     }
   }
   const maxSharp = Math.max(...ranked.map((p) => p.score.sharp));
-  renderSuggestion(ranked[0], ranked);
+  // Blind mode: hide the suggestion until the user has chosen a favorite.
+  const blind = els.blind.checked && !favoriteId;
+  els.suggestion.hidden = blind;
+  els.heading.textContent = blind ? 'Wähle deinen Favoriten' : 'Alle Fotos in Rangfolge';
+  clear(els.suggestion);
+  if (!blind) renderSuggestion(ranked[0], ranked);
   clear(els.cards);
-  ranked.forEach((p, i) => els.cards.appendChild(renderCard(p, i + 1, maxSharp, limit)));
+  const shown = blind ? ok : ranked;
+  shown.forEach((p, i) => els.cards.appendChild(renderCard(p, i + 1, maxSharp, limit, blind)));
   els.result.hidden = false;
 }
+
+els.blind.addEventListener('change', () => {
+  if (photos.length > 0 && !busy) renderResult();
+});
 
 /* ---------- processing ---------- */
 
