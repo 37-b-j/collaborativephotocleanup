@@ -42,6 +42,8 @@ export interface RatingProgress {
 export interface RateOptions {
   /** Called once if the landmarker does not start; rating continues with sharpness and count. */
   onWarning?: (message: string) => void
+  /** Filled with the score of every rated photo (fileId → score, null if it could not be rated). */
+  scores?: Map<number, PhotoScore | null>
 }
 
 function boxesOf(image: RatingImage): FaceBox[] {
@@ -103,6 +105,7 @@ export async function rateClusters<I extends RatingImage>(
         checkAbort()
         console.warn('Rating failed for file ' + image.fileId, err)
       }
+      options.scores?.set(image.fileId, score)
       if (score) rated.push({ image, score })
       else unrated.push(image)
       done++

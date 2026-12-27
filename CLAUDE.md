@@ -22,8 +22,20 @@ cd js && npm ci && npm run build
   loaded by `templates/main.php`.
 - Always commit the rebuilt bundle together with the source changes.
 
+## Face rating (`js/src/faceRating/`)
+
+- `score.ts` (scores, `splitCluster`), `sections.ts` (`buildSections`, pure),
+  `detect.ts` (MediaPipe Face Landmarker, only at the boxes from Recognize),
+  `cache.ts` (IndexedDB), `settings.ts`, `useFaceRating.ts`.
+- `@mediapipe/tasks-vision` is pinned to exactly 0.10.35: from 1.0 on the
+  package sends usage statistics. Do not upgrade without review.
+- WASM files live in `js/mediapipe/` (copied by `npm run mediapipe`), the
+  model is served by `GET /api/v1/face-model`.
+- Unit tests: `npm test` in `js/` (vitest).
+
 ## Checks
 
+- `npm test` in `js/` must pass.
 - `npm run type-check` in `js/` must report 0 errors.
 - `php -l` on every changed PHP file.
 - `composer install && composer test` must pass (PHPUnit, `tests/Unit/`).

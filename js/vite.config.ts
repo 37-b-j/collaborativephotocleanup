@@ -24,6 +24,8 @@ export default defineConfig({
       },
       output: {
         format: 'iife',
+        // iife cannot split chunks: embed dynamic imports (MediaPipe) in the bundle
+        inlineDynamicImports: true,
         entryFileNames: 'collaborativephotocleanup-[name].js',
         chunkFileNames: 'collaborativephotocleanup-[name].js',
         assetFileNames: 'collaborativephotocleanup-[name].[ext]'

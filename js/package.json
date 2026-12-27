@@ -1,6 +1,6 @@
 {
   "name": "collaborativephotocleanup",
-  "version": "1.0.33",
+  "version": "1.1.0",
   "private": true,
   "description": "Collaborative Photo Cleanup Nextcloud App Frontend",
   "type": "module",

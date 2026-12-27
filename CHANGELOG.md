@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0
+
+- **Rating in the browser**: Photos of a series are rated by sharpness, number of faces, open eyes and smile (MediaPipe Face Landmarker, only at the face positions found by Recognize). Photos stay on the device and in Nextcloud; results are cached in IndexedDB.
+- **Sections**: After loading, the start view offers "Gut" (best photos of each series), "Schlecht" (the rest, with the favorite and a reason) and "Einzelfotos" (photos without series). Series can still be walked through one by one.
+- **Bulk buttons**: "Alle zum Löschen vormerken" / "Alle behalten" with confirmation, in packages of 200.
+- **Settings**: Eye-closed limit and sharpness tolerance, button to recalculate the ratings.
+- **API**: Face positions (`faceBoxes`) per image, model route `GET /api/v1/face-model`.
+- **Fix**: "Restart (same folder)" now really deletes votes on the server (route `DELETE /api/v1/vote/delete`).
+- **Fix**: Typos in the cleanup view.
+
 ## v1.0.33
 
 - **Swipe while scrolling**: A cancelled pointer (vertical scrolling) no longer votes, opens or skips. Vertical gestures do nothing; skipping only via the button.
