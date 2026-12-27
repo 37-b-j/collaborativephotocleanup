@@ -67,3 +67,8 @@ export function toggleZoom(st: ZoomState, px: number, py: number, base: Size, vi
 export function wheelFactor(deltaY: number): number {
   return Math.exp(-deltaY * 0.0015)
 }
+
+/** A loaded preview may replace the shown one only for the current photo and only if it is sharper. */
+export function shouldSwap(size: number, shown: number, token: number, current: number): boolean {
+  return token === current && size > shown
+}

@@ -57,7 +57,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import { previewUrl } from "@/utils/previewUrl"
 import {
-  FITTED, fitSize, clampState, zoomAt, panBy, toggleZoom, wheelFactor,
+  FITTED, fitSize, clampState, zoomAt, panBy, toggleZoom, wheelFactor, shouldSwap,
   type Size, type ZoomState,
 } from "@/utils/zoom"
 
@@ -122,28 +122,49 @@ function onImgLoad(e: Event) {
 }
 
 // Preload a bigger preview and swap it in; a load error keeps the current image.
-function upgrade(size: number) {
+// Size actually shown for the current photo; a late smaller preview never replaces a sharper one.
+let shown = 0
+let tried2048 = false
+function fetchPreview(size: number) {
   const p = photo.value
-  if (!p || level >= size) return
-  level = size
+  if (!p) return
+  if (size === 2048) tried2048 = true
   const token = loadToken
   const url = previewUrl(p.fileId, size, size)
   const img = new Image()
-  img.onload = () => { if (token === loadToken) src.value = url }
-  img.onerror = () => { /* keep the image that is already shown */ }
+  img.onload = () => {
+    if (shouldSwap(size, shown, token, loadToken)) {
+      src.value = url
+      shown = size
+    }
+  }
+  img.onerror = () => {
+    // Keep the image that is already shown; if 4096 failed, fall back to 2048 when not yet shown.
+    if (size === 4096 && token === loadToken && !tried2048 && shown < 2048) fetchPreview(2048)
+  }
   img.src = url
+}
+
+function upgrade(size: number) {
+  if (!photo.value || level >= size) return
+  level = size
+  fetchPreview(size)
 }
 
 function loadPhoto() {
   const p = photo.value
   loadToken++
   level = 0
+  shown = 0
+  tried2048 = false
   natural.value = { w: 0, h: 0 }
   if (!p) { src.value = ""; return }
   src.value = previewUrl(p.fileId, 1024, 1024)
   level = 1024
-  upgrade(2048)
+  shown = 1024
+  // Already zoomed in: go straight to 4096 and skip 2048.
   if (state.value.scale > 2) upgrade(4096)
+  else upgrade(2048)
 }
 
 // Zoom and position are kept when switching photos (compare the same face).

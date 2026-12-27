@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { clampScale, fitSize, clampState, zoomAt, panBy, toggleZoom, wheelFactor, FITTED } from './zoom'
+import { clampScale, fitSize, clampState, zoomAt, panBy, toggleZoom, wheelFactor, shouldSwap, FITTED } from './zoom'
 
 const view = { w: 1000, h: 800 }
 const base = fitSize({ w: 4000, h: 2000 }, view) // 1000 x 500
@@ -59,4 +59,14 @@ test('wheelFactor zooms in on negative delta', () => {
   expect(wheelFactor(-100)).toBeGreaterThan(1)
   expect(wheelFactor(100)).toBeLessThan(1)
   expect(wheelFactor(100) * wheelFactor(-100)).toBeCloseTo(1)
+})
+
+test('shouldSwap only swaps in a sharper preview of the current photo', () => {
+  expect(shouldSwap(2048, 1024, 5, 5)).toBe(true)
+  expect(shouldSwap(4096, 2048, 5, 5)).toBe(true)
+  // 2048 finishes after 4096 was already shown: keep the sharper one
+  expect(shouldSwap(2048, 4096, 5, 5)).toBe(false)
+  expect(shouldSwap(2048, 2048, 5, 5)).toBe(false)
+  // result of a previous photo
+  expect(shouldSwap(4096, 1024, 4, 5)).toBe(false)
 })

@@ -104,7 +104,7 @@
             :aria-label="'Platz ' + rankOf(p.fileId, i) + ' vergrößern'"
             title="Vergrößern"
             @click="openZoom(i)"
-          >🔍</button>
+          ><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#fff" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
         </div>
       </div>
     </div>
@@ -446,7 +446,7 @@ onBeforeUnmount(() => {
 .sv-cell-toggle img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sv-cell.off .sv-cell-toggle img { filter: brightness(0.45); }
 .sv-cell-star { position: absolute; right: 4px; top: 2px; color: #ffd54f; font-size: 20px; text-shadow: 0 0 2px #000; }
-.sv-cell-zoom { position: absolute; right: 4px; bottom: 4px; z-index: 1; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.sv-cell-zoom { position: absolute; right: 4px; bottom: 4px; z-index: 1; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.6) !important; color: #fff !important; font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 @media (min-width: 769px) {
   .sv-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .sv-cell-zoom { width: 36px; height: 36px; }
@@ -503,8 +503,8 @@ onBeforeUnmount(() => {
   .sv-tcell { height: 0; padding-top: 100%; }
   .sv-tcell .sv-thumb { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
   .sv-tcell .sv-thumb-star { display: none; }
-  .sv-tstar { position: absolute; top: 3px; right: 3px; z-index: 1; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
-  .sv-tstar.on { color: #ffd54f; }
+  .sv-tstar { position: absolute; top: 3px; right: 3px; z-index: 1; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.55) !important; color: #fff !important; font-size: 18px; line-height: 1; cursor: pointer; }
+  .sv-tstar.on { color: #ffd54f !important; }
   .sv-tstar:disabled { opacity: 0.5; cursor: default; }
   .sv-tstar:is(:hover, :focus, :active, :focus-visible) { background: rgba(0, 0, 0, 0.55) !important; border-color: transparent !important; color: #fff !important; }
   .sv-tstar.on:is(:hover, :focus, :active, :focus-visible) { color: #ffd54f !important; }
