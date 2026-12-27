@@ -1,6 +1,17 @@
 <template>
   <div id="app">
     <div class="app-top-bar">
+      <div class="mobile-bar">
+        <button type="button" class="mobile-folder" :title="folderStore.selectedFolder || 'Ordner wählen'" aria-label="Ordner wählen" @click="folderStore.openFolderPicker()">📁 {{ shortFolder }}</button>
+        <span class="mobile-page">{{ currentPageName }}</span>
+        <div class="mobile-menu-wrap">
+          <button type="button" class="mobile-menu-btn" aria-label="Menü" aria-haspopup="true" :aria-expanded="menuOpen ? 'true' : 'false'" @click="menuOpen = !menuOpen">⋮</button>
+          <div v-if="menuOpen" class="mobile-menu-backdrop" @click="menuOpen = false"></div>
+          <nav v-if="menuOpen" class="mobile-menu">
+            <a v-for="p in pages" :key="p.path" :href="'#' + p.path" class="mobile-menu-item" :class="{ active: currentRoute === p.path }" @click.prevent="menuOpen = false; navigate(p.path)">{{ p.name }}</a>
+          </nav>
+        </div>
+      </div>
       <header class="app-header">
         <FolderBar />
       </header>
@@ -25,11 +36,32 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from "vue"
 import { useRouter, useRoute } from "vue-router"
 import FolderBar from "@/components/FolderBar.vue"
+import { useFolderStore } from "@/stores/folderStore"
 
 const router = useRouter()
 const route = useRoute()
+const folderStore = useFolderStore()
 const currentRoute = computed(() => route.path)
 const version = ref(__APP_VERSION__)
+
+// Pages for the compact mobile header menu (same targets as the desktop nav).
+const pages = [
+  { path: "/", name: "Home" },
+  { path: "/photos", name: "Photos" },
+  { path: "/cleanup", name: "Cleanup" },
+  { path: "/cleanup-execute", name: "Execute" },
+  { path: "/collaboration", name: "Team" },
+  { path: "/settings", name: "Settings" },
+]
+const menuOpen = ref(false)
+const currentPageName = computed(() => pages.find((p) => p.path === route.path)?.name ?? "")
+// Last folder of the selected path, for the mobile folder button.
+const shortFolder = computed(() => {
+  const f = folderStore.selectedFolder
+  if (!f) return "Ordner wählen"
+  const parts = String(f).split("/").filter(Boolean)
+  return parts.length ? parts[parts.length - 1] : "/"
+})
 
 function navigate(path: string) {
   if (route.path === path) {
@@ -74,8 +106,21 @@ onUnmounted(() => {
 .nav-link.active { background: #0082c9; color: #fff !important; }
 main { flex: 1; min-height: 0; overflow-y: scroll; }
 .app-footer { flex-shrink: 0; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e0e0e0; text-align: center; color: #999; font-size: 0.9em; }
+.mobile-bar { display: none; }
 @media (max-width: 768px) {
   #app { padding: 0 8px 30px 8px; max-width: 100vw; }
   .app-footer { display: none; }
+  /* Compact header: one row, max 44 px; desktop header and nav are hidden. */
+  .app-top-bar { padding-bottom: 0; }
+  .app-header, .app-nav { display: none; }
+  .mobile-bar { display: flex; align-items: center; gap: 6px; height: 44px; max-height: 44px; box-sizing: border-box; border-bottom: 1px solid #e0e0e0; background: #fff; }
+  .mobile-folder { flex: 0 1 auto; min-width: 0; max-width: 45%; height: 40px; padding: 0 10px; border: 1px solid #b3d9f2; border-radius: 8px; background: #f0f8ff; color: #0082c9; font-weight: 600; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .mobile-page { flex: 1; min-width: 0; text-align: center; font-weight: 700; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mobile-menu-wrap { position: relative; flex-shrink: 0; }
+  .mobile-menu-btn { width: 44px; height: 44px; border: none; background: transparent; color: #333; font-size: 1.5em; font-weight: 700; cursor: pointer; }
+  .mobile-menu-backdrop { position: fixed; inset: 0; z-index: 999; }
+  .mobile-menu { position: absolute; right: 0; top: 44px; z-index: 1000; min-width: 170px; display: flex; flex-direction: column; background: #fff; border: 1px solid #ddd; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.18); overflow: hidden; }
+  .mobile-menu-item { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #333; text-decoration: none; font-weight: 600; }
+  .mobile-menu-item.active { background: #0082c9; color: #fff !important; }
 }
 </style>

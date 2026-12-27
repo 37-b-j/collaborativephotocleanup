@@ -1,0 +1,342 @@
+<template>
+  <div class="series-view">
+    <div v-if="error" class="sv-error" role="alert">{{ error }}</div>
+
+    <template v-if="!gridOpen">
+      <div
+        ref="photoArea"
+        class="sv-photo"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerCancel"
+      >
+        <div ref="photoCard" class="sv-photo-card">
+          <img
+            v-if="current"
+            :key="current.fileId"
+            class="sv-photo-img"
+            :src="previewUrl(current.fileId, 1024, 1024)"
+            :alt="current.name"
+            draggable="false"
+          />
+        </div>
+        <span class="sv-title">{{ title }}</span>
+        <button
+          v-if="!single && current"
+          type="button"
+          class="sv-star"
+          :class="{ on: isStarred(current.fileId) }"
+          :aria-pressed="isStarred(current.fileId) ? 'true' : 'false'"
+          :aria-label="isStarred(current.fileId) ? 'Stern entfernen (wird gelöscht)' : 'Stern setzen (behalten)'"
+          :disabled="blocked"
+          @pointerdown.stop
+          @click="toggle(current.fileId)"
+        >{{ isStarred(current.fileId) ? '★' : '☆' }}</button>
+      </div>
+
+      <div v-if="!single && current" class="sv-reason">{{ reasonLine }}</div>
+
+      <div v-if="!single" class="sv-strip" role="list">
+        <button type="button" class="sv-grid-btn" aria-label="Raster öffnen" @click="gridOpen = true">Raster</button>
+        <button
+          v-for="(p, i) in photos"
+          :key="p.fileId"
+          type="button"
+          role="listitem"
+          class="sv-thumb"
+          :class="{ on: isStarred(p.fileId), off: !isStarred(p.fileId), current: i === index }"
+          :aria-label="'Platz ' + rankOf(p.fileId, i) + (isStarred(p.fileId) ? ', behalten' : ', wird gelöscht')"
+          @click="index = i"
+        >
+          <img :src="previewUrl(p.fileId, 128, 128)" :alt="p.name" draggable="false" />
+          <span class="sv-thumb-rank">{{ rankOf(p.fileId, i) }}</span>
+          <span v-if="isStarred(p.fileId)" class="sv-thumb-star">★</span>
+        </button>
+      </div>
+    </template>
+
+    <div v-else class="sv-grid-wrap">
+      <div class="sv-grid-bar">
+        <button type="button" :disabled="blocked" @click="setAll(true)">Alle</button>
+        <button type="button" :disabled="blocked" @click="setAll(false)">Keine</button>
+        <button type="button" :disabled="blocked" @click="setProposal">Vorschlag</button>
+        <button type="button" class="sv-done" @click="gridOpen = false">Fertig</button>
+      </div>
+      <div class="sv-grid">
+        <button
+          v-for="(p, i) in photos"
+          :key="p.fileId"
+          type="button"
+          class="sv-cell"
+          :class="{ on: isStarred(p.fileId), off: !isStarred(p.fileId) }"
+          :aria-pressed="isStarred(p.fileId) ? 'true' : 'false'"
+          :aria-label="'Platz ' + rankOf(p.fileId, i) + ', Stern umschalten'"
+          :disabled="blocked"
+          @click="toggle(p.fileId)"
+        >
+          <img :src="previewUrl(p.fileId, 256, 256)" :alt="p.name" draggable="false" />
+          <span class="sv-thumb-rank">{{ rankOf(p.fileId, i) }}</span>
+          <span v-if="isStarred(p.fileId)" class="sv-cell-star">★</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="sv-actions">
+      <template v-if="single">
+        <button type="button" class="sv-btn sv-delete" :disabled="blocked" @click="emitVote(0)">Löschen</button>
+        <button type="button" class="sv-btn sv-later" :disabled="blocked" @click="emitSkip">Später</button>
+        <button type="button" class="sv-btn sv-keep" :disabled="blocked" @click="emitVote(1)">Behalten</button>
+      </template>
+      <template v-else>
+        <button type="button" class="sv-btn sv-later" :disabled="blocked" @click="emitSkip">Später</button>
+        <button
+          type="button"
+          class="sv-btn sv-main"
+          :class="{ danger: action.danger, armed: confirmArmed }"
+          :disabled="blocked"
+          @click="onMain"
+        >{{ confirmArmed ? action.confirmLabel : action.label }}</button>
+      </template>
+    </div>
+
+    <div v-if="undoText" class="sv-undo" role="status">
+      <span>{{ undoText }}</span>
+      <button type="button" @click="emit('undo')">Rückgängig</button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, watch, onBeforeUnmount } from "vue"
+import { previewUrl } from "@/utils/previewUrl"
+import type { RankedPhoto, Stars } from "@/faceRating/series"
+import {
+  countStars, mainAction, swipeAllowed, proposedStars, allStars, toggleStar, CONFIRM_MS,
+} from "@/faceRating/seriesUi"
+
+const props = withDefaults(defineProps<{
+  photos: Array<{ fileId: number; name: string }>
+  ranked: RankedPhoto[]
+  stars: Stars
+  title: string
+  single?: boolean
+  busy?: boolean
+  error?: string
+  undoText?: string
+}>(), { single: false, busy: false, error: "", undoText: "" })
+
+const emit = defineEmits<{
+  (e: "update:stars", stars: Stars): void
+  (e: "accept"): void
+  (e: "skip"): void
+  (e: "vote", vote: 1 | 0): void
+  (e: "undo"): void
+}>()
+
+// Same swipe rules as the single image swipe in CleanupView (1.0.33):
+// horizontal only, threshold 80 px, pointercancel (scroll) aborts.
+const SWIPE_THRESHOLD = 80
+
+const index = ref(0)
+const gridOpen = ref(false)
+const locked = ref(false)
+const confirmArmed = ref(false)
+let confirmTimer: ReturnType<typeof setTimeout> | null = null
+
+const photoArea = ref<HTMLElement | null>(null)
+const photoCard = ref<HTMLElement | null>(null)
+const startX = ref(0)
+const startY = ref(0)
+const swiping = ref(false)
+
+const ids = computed(() => props.photos.map((p) => p.fileId))
+const current = computed(() => props.photos[index.value] ?? props.photos[0] ?? null)
+const rankMap = computed(() => {
+  const m = new Map<number, RankedPhoto>()
+  for (const r of props.ranked) m.set(r.fileId, r)
+  return m
+})
+const starred = computed(() => countStars(ids.value, props.stars))
+const action = computed(() => mainAction(ids.value.length, starred.value))
+const blocked = computed(() => locked.value || props.busy)
+const reasonLine = computed(() => {
+  if (!current.value) return ""
+  const r = rankMap.value.get(current.value.fileId)
+  const rank = r ? r.rank : index.value + 1
+  return r && r.reason ? `Platz ${rank} · ${r.reason}` : `Platz ${rank}`
+})
+
+function rankOf(fileId: number, i: number): number {
+  const r = rankMap.value.get(fileId)
+  return r ? r.rank : i + 1
+}
+
+function isStarred(fileId: number): boolean {
+  return !!props.stars[fileId]
+}
+
+function disarm() {
+  confirmArmed.value = false
+  if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null }
+}
+
+function toggle(fileId: number) {
+  if (blocked.value) return
+  disarm()
+  emit("update:stars", toggleStar(props.stars, fileId))
+}
+
+function setAll(value: boolean) {
+  if (blocked.value) return
+  disarm()
+  emit("update:stars", allStars(ids.value, value))
+}
+
+function setProposal() {
+  if (blocked.value) return
+  disarm()
+  const proposal = proposedStars(props.ranked)
+  const out: Stars = {}
+  for (const id of ids.value) out[id] = !!proposal[id]
+  emit("update:stars", out)
+}
+
+function doAccept() {
+  if (blocked.value) return
+  disarm()
+  locked.value = true
+  emit("accept")
+}
+
+function onMain() {
+  if (blocked.value) return
+  if (!action.value.needsConfirm || confirmArmed.value) {
+    doAccept()
+    return
+  }
+  confirmArmed.value = true
+  confirmTimer = setTimeout(() => { confirmArmed.value = false; confirmTimer = null }, CONFIRM_MS)
+}
+
+function emitSkip() {
+  if (blocked.value) return
+  disarm()
+  emit("skip")
+}
+
+function emitVote(v: 1 | 0) {
+  if (blocked.value) return
+  locked.value = true
+  emit("vote", v)
+}
+
+// A swipe direction is only active if it does something.
+function directionAllowed(dx: number): boolean {
+  if (props.single) return true
+  return dx > 0 && swipeAllowed(ids.value.length, starred.value)
+}
+
+function resetCard() {
+  if (!photoCard.value) return
+  photoCard.value.style.transition = "all 0.3s ease"
+  photoCard.value.style.transform = ""
+  photoCard.value.style.opacity = "1"
+}
+
+function onPointerDown(e: PointerEvent) {
+  startX.value = e.clientX
+  startY.value = e.clientY
+  swiping.value = true
+  if (photoCard.value) photoCard.value.style.transition = "none"
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!swiping.value || blocked.value || !photoCard.value) return
+  const dx = e.clientX - startX.value
+  const dy = e.clientY - startY.value
+  if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return
+  if (Math.abs(dx) <= Math.abs(dy) || !directionAllowed(dx)) {
+    photoCard.value.style.transform = ""
+    photoCard.value.style.opacity = "1"
+    return
+  }
+  photoCard.value.style.transform = "translate(" + dx + "px, 0) rotate(" + dx * 0.05 + "deg)"
+  photoCard.value.style.opacity = String(Math.max(0.3, 1 - Math.abs(dx) / 400))
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (!swiping.value) return
+  swiping.value = false
+  resetCard()
+  if (blocked.value) return
+  const dx = e.clientX - startX.value
+  const dy = e.clientY - startY.value
+  if (Math.abs(dx) <= SWIPE_THRESHOLD || Math.abs(dx) <= Math.abs(dy) || !directionAllowed(dx)) return
+  if (props.single) emitVote(dx > 0 ? 1 : 0)
+  else doAccept()
+}
+
+function onPointerCancel() {
+  swiping.value = false
+  resetCard()
+}
+
+// New series: back to rank 1, grid closed, unlocked.
+watch(
+  () => props.title + "|" + ids.value.join(","),
+  () => {
+    index.value = 0
+    gridOpen.value = false
+    locked.value = false
+    disarm()
+    resetCard()
+  },
+)
+
+watch(() => props.busy, (b) => { if (!b) locked.value = false })
+watch(() => props.error, (msg) => { if (msg) locked.value = false })
+watch(() => props.photos.length, (n) => { if (index.value >= n) index.value = 0 })
+
+onBeforeUnmount(disarm)
+</script>
+
+<style scoped>
+.series-view { height: 100%; display: flex; flex-direction: column; background: #fff; color: #222; box-sizing: border-box; overflow: hidden; }
+.sv-error { flex-shrink: 0; margin: 4px 0; padding: 8px 10px; background: #fdecea; color: #b71c1c; border: 1px solid #f5c2c0; border-radius: 8px; font-weight: 600; font-size: 0.9em; }
+.sv-photo { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; touch-action: pan-y; user-select: none; overflow: hidden; }
+.sv-photo-card { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.sv-photo-img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; border-radius: 8px; pointer-events: none; }
+.sv-title { position: absolute; top: 8px; left: 8px; padding: 4px 10px; background: rgba(0, 0, 0, 0.55); color: #fff; border-radius: 8px; font-weight: 700; font-size: 0.9em; pointer-events: none; }
+.sv-star { position: absolute; top: 6px; right: 6px; width: 56px; height: 56px; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 34px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.sv-star.on { color: #ffd54f; }
+.sv-reason { flex-shrink: 0; padding: 4px 2px; font-size: 0.9em; font-weight: 600; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-strip { flex-shrink: 0; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 4px 2px; -webkit-overflow-scrolling: touch; }
+.sv-grid-btn { flex-shrink: 0; min-width: 56px; height: 60px; border: 1px solid #ccc; border-radius: 8px; background: #f5f5f5; color: #333; font-weight: 700; font-size: 0.8em; cursor: pointer; }
+.sv-thumb { position: relative; flex-shrink: 0; width: 60px; height: 60px; padding: 0; border: 3px solid transparent; border-radius: 8px; overflow: hidden; background: #111; cursor: pointer; }
+.sv-thumb img, .sv-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sv-thumb.on, .sv-cell.on { border-color: #2e7d32; }
+.sv-thumb.off, .sv-cell.off { border-color: #c62828; }
+.sv-thumb.off img, .sv-cell.off img { filter: brightness(0.45); }
+.sv-thumb.current { outline: 2px solid #0082c9; outline-offset: 1px; }
+.sv-thumb-rank { position: absolute; left: 2px; bottom: 2px; min-width: 16px; padding: 0 3px; background: rgba(0, 0, 0, 0.65); color: #fff; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+.sv-thumb-star { position: absolute; right: 2px; top: 0; color: #ffd54f; font-size: 14px; text-shadow: 0 0 2px #000; }
+.sv-grid-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sv-grid-bar { flex-shrink: 0; display: flex; gap: 6px; padding: 4px 0; }
+.sv-grid-bar button { flex: 1; min-height: 44px; border: 1px solid #ccc; border-radius: 10px; background: #f5f5f5; color: #333; font-weight: 700; cursor: pointer; }
+.sv-grid-bar .sv-done { background: #0082c9; border-color: #0082c9; color: #fff; }
+.sv-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; padding: 2px; }
+.sv-cell { position: relative; aspect-ratio: 1; padding: 0; border: 3px solid transparent; border-radius: 8px; overflow: hidden; background: #111; cursor: pointer; }
+.sv-cell-star { position: absolute; right: 4px; top: 2px; color: #ffd54f; font-size: 20px; text-shadow: 0 0 2px #000; }
+.sv-actions { flex-shrink: 0; display: flex; gap: 8px; padding: 6px 0 4px; }
+.sv-btn { min-height: 48px; border: none; border-radius: 12px; font-weight: 700; font-size: 0.95em; cursor: pointer; padding: 0 12px; }
+.sv-btn:disabled, .sv-star:disabled, .sv-cell:disabled { opacity: 0.5; cursor: default; }
+.sv-later { flex: 0 0 auto; min-width: 88px; background: #eee; color: #333; }
+.sv-main { flex: 1; background: #2e7d32; color: #fff; }
+.sv-main.danger { background: #c62828; }
+.sv-main.armed { box-shadow: 0 0 0 3px #ffcdd2; }
+.sv-delete { flex: 1; background: #c62828; color: #fff; }
+.sv-keep { flex: 1; background: #2e7d32; color: #fff; }
+.sv-undo { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 4px 4px 4px 12px; background: #323232; color: #fff; border-radius: 10px; font-size: 0.9em; }
+.sv-undo button { min-height: 44px; padding: 0 14px; border: none; background: transparent; color: #90caf9; font-weight: 700; cursor: pointer; }
+</style>
