@@ -237,6 +237,7 @@ class ClusterService {
                         "path" => $img["node"]->getPath(),
                         "faces" => $item["faces"],
                         "faceBoxes" => $item["faceBoxes"],
+                        "phash" => $item["hash"],
                     ];
                 }
 

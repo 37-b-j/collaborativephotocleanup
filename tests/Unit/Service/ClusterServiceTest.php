@@ -249,4 +249,26 @@ class ClusterServiceTest extends TestCase {
         $together = $this->runFindClusters($images, [], null, 2);
         $this->assertCount(1, $together['clusters']);
     }
+
+    /** 1.2.0: every image carries its pHash (64 hex chars = 256 bits) for the series ranking. */
+    public function testImagesCarryTheirPhash(): void {
+        $a = str_repeat('0', 64);
+        $b = str_repeat('0', 62) . '03';
+        $result = $this->runFindClusters(
+            [
+                ['id' => 1, 'size' => 100, 'hash' => $a],
+                ['id' => 2, 'size' => 200, 'hash' => $b],
+            ],
+            [],
+            null,
+            2
+        );
+
+        $cluster = $result['clusters'][0];
+        $this->assertSame([2, 1], array_column($cluster['images'], 'fileId'));
+        $this->assertSame([$b, $a], array_column($cluster['images'], 'phash'));
+        foreach ($cluster['images'] as $image) {
+            $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $image['phash']);
+        }
+    }
 }
