@@ -1,9 +1,14 @@
 // User interface for the face quality test page.
 import { initDetector, analyzePhoto } from './detect.js';
-import { photoScore, rank, reason, DEFAULT_BLINK_LIMIT } from './score.js';
+import {
+  photoScore, rank, reason, agreement, inSharpBand, groupMaxSharp,
+  DEFAULT_BLINK_LIMIT, DEFAULT_SHARP_TOLERANCE,
+} from './score.js';
 
 const MAX_PHOTOS = 20;
-const STORAGE_KEY = 'faceQualityTest.v1';
+const MAX_SERIES = 100;
+const STORAGE_KEY = 'faceQualityTest.v2';
+const OLD_STORAGE_KEY = 'faceQualityTest.v1';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -17,10 +22,15 @@ const els = {
   cards: $('cards'),
   limit: $('blink-limit'),
   limitValue: $('blink-limit-value'),
+  tolerance: $('sharp-tolerance'),
+  toleranceValue: $('sharp-tolerance-value'),
   blind: $('blind-mode'),
   heading: $('result-heading'),
   counter: $('counter'),
   resetCounter: $('reset-counter'),
+  copy: $('copy-values'),
+  copyStatus: $('copy-status'),
+  copyFallback: $('copy-fallback'),
 };
 
 let photos = [];        // { id, name, url, faces, wholeSharp, score }
@@ -75,20 +85,31 @@ function fmt(v) {
   return v.toFixed(2).replace('.', ',');
 }
 
-/* ---------- match counter in localStorage ---------- */
+/* ---------- stored series and settings in localStorage ---------- */
+// Only numbers are stored: no images, no file names.
+
+const round3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
+
+function defaultSettings() {
+  return { blinkLimit: DEFAULT_BLINK_LIMIT, sharpTolerance: DEFAULT_SHARP_TOLERANCE };
+}
 
 function loadStore() {
   try {
+    window.localStorage.removeItem(OLD_STORAGE_KEY);
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const data = raw ? JSON.parse(raw) : null;
-    if (data && typeof data.series === 'object' && data.series) return data;
+    if (data && Array.isArray(data.series)) {
+      const settings = { ...defaultSettings(), ...(data.settings || {}) };
+      return { settings, series: data.series.slice(-MAX_SERIES) };
+    }
   } catch (err) {
     console.warn('localStorage not available', err);
   }
-  return { series: {} };
+  return { settings: defaultSettings(), series: [] };
 }
 
-function saveStore(store) {
+function saveStore() {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch (err) {
@@ -98,39 +119,119 @@ function saveStore(store) {
 
 let store = loadStore();
 
+// Numbers of one photo as used by agreement().
+function photoNumbers(photo) {
+  return {
+    faces: photo.faces.map((f) => ({ blink: round3(f.blink), smile: round3(f.smile), sharp: Math.round(f.sharp || 0) })),
+    wholeSharp: Math.round(photo.wholeSharp || 0),
+  };
+}
+
+function storedSeriesList() {
+  return store.series.map((s) => ({ favorite: s.favorite, photos: s.photos }));
+}
+
+function currentAgreement() {
+  return agreement(storedSeriesList(), blinkLimit(), sharpTolerance());
+}
+
 function renderCounter() {
-  const values = Object.values(store.series);
-  const same = values.filter(Boolean).length;
-  els.counter.textContent = values.length === 0
+  const { same, total } = currentAgreement();
+  els.counter.textContent = total === 0
     ? 'Noch keine Serie bewertet'
-    : same + ' von ' + values.length + (values.length === 1 ? ' Serie gleich' : ' Serien gleich');
+    : same + ' von ' + total + (total === 1 ? ' Serie gleich' : ' Serien gleich');
 }
 
 els.resetCounter.addEventListener('click', () => {
-  store = { series: {} };
-  saveStore(store);
+  // Only the series are removed, slider settings stay.
+  store.series = [];
+  saveStore();
   favoriteId = null;
   renderCounter();
   renderResult();
 });
 
-/* ---------- blink limit slider ---------- */
+/* ---------- copy values ---------- */
+
+els.copy.addEventListener('click', () => {
+  const { same, total } = currentAgreement();
+  const text = JSON.stringify({
+    blinkLimit: blinkLimit(),
+    sharpTolerance: sharpTolerance(),
+    same,
+    total,
+    series: storedSeriesList(),
+  });
+  els.copyFallback.hidden = true;
+  const fail = (err) => {
+    if (err) console.warn('clipboard failed', err);
+    els.copyStatus.textContent = 'Kopieren nicht möglich. Bitte den markierten Text unten kopieren.';
+    els.copyFallback.value = text;
+    els.copyFallback.hidden = false;
+    els.copyFallback.focus();
+    els.copyFallback.select();
+  };
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) {
+      fail();
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => { els.copyStatus.textContent = 'Werte kopiert (' + total + (total === 1 ? ' Serie).' : ' Serien).'); },
+      fail,
+    );
+  } catch (err) {
+    fail(err);
+  }
+});
+
+/* ---------- sliders ---------- */
 
 function blinkLimit() {
   const v = Number(els.limit.value);
   return Number.isFinite(v) ? v : DEFAULT_BLINK_LIMIT;
 }
 
+// Slider value is in percent, the scoring uses a fraction.
+function sharpTolerance() {
+  const v = Number(els.tolerance.value);
+  return Number.isFinite(v) ? Math.round(v) / 100 : DEFAULT_SHARP_TOLERANCE;
+}
+
 function renderLimitValue() {
   els.limitValue.textContent = fmt(blinkLimit());
 }
 
+function renderToleranceValue() {
+  els.toleranceValue.textContent = Math.round(sharpTolerance() * 100) + ' %';
+}
+
+function saveSettings() {
+  store.settings = { blinkLimit: blinkLimit(), sharpTolerance: sharpTolerance() };
+  saveStore();
+}
+
+function applySettings() {
+  const s = store.settings || defaultSettings();
+  if (Number.isFinite(s.blinkLimit)) els.limit.value = String(s.blinkLimit);
+  if (Number.isFinite(s.sharpTolerance)) els.tolerance.value = String(Math.round(s.sharpTolerance * 100));
+}
+
 els.limit.addEventListener('input', () => {
   renderLimitValue();
+  saveSettings();
+  renderCounter();
   if (photos.length > 0 && !busy) {
     rescore();
     renderResult();
   }
+});
+
+els.tolerance.addEventListener('input', () => {
+  renderToleranceValue();
+  saveSettings();
+  renderCounter();
+  if (photos.length > 0 && !busy) renderResult();
 });
 
 /* ---------- scoring ---------- */
@@ -142,10 +243,16 @@ function rescore() {
 
 function chooseFavorite(id) {
   favoriteId = id;
-  if (seriesId) {
+  const ok = photos.filter((p) => p.score);
+  const favorite = ok.findIndex((p) => p.id === id);
+  if (seriesId && favorite >= 0) {
     // Each series counts once; changing the choice updates the entry.
-    store.series[seriesId] = favoriteId === suggestedId;
-    saveStore(store);
+    const entry = { id: seriesId, favorite, photos: ok.map(photoNumbers) };
+    const at = store.series.findIndex((s) => s.id === seriesId);
+    if (at >= 0) store.series[at] = entry;
+    else store.series.push(entry);
+    if (store.series.length > MAX_SERIES) store.series = store.series.slice(-MAX_SERIES);
+    saveStore();
   }
   renderCounter();
   renderResult();
@@ -181,7 +288,7 @@ function renderSuggestion(best, ranked) {
   img.src = best.url;
   img.alt = 'Vorgeschlagenes Foto';
   els.suggestion.appendChild(img);
-  els.suggestion.appendChild(el('p', 'reason', reason(best, ranked)));
+  els.suggestion.appendChild(el('p', 'reason', reason(best, ranked, sharpTolerance())));
   els.suggestion.appendChild(el('p', 'file-name', best.name));
   if (favoriteId) {
     const same = favoriteId === suggestedId;
@@ -190,7 +297,7 @@ function renderSuggestion(best, ranked) {
   }
 }
 
-function renderCard(photo, position, maxSharp, limit, blind) {
+function renderCard(photo, position, maxSharp, groupMax, limit, blind) {
   const card = el('li', 'card');
   if (!blind && photo.id === suggestedId) card.classList.add('suggested');
   if (photo.id === favoriteId) card.classList.add('favorite');
@@ -213,7 +320,9 @@ function renderCard(photo, position, maxSharp, limit, blind) {
     add('Gesichter', String(s.count));
     add('Augen', eyesText(s));
     add('Lächeln', s.count > 0 ? percent(s.smile) : '–');
-    add('Schärfe', maxSharp > 0 ? percent(s.sharp / maxSharp) : '–');
+    const bandMax = s.count > 0 ? groupMax.face : groupMax.none;
+    const outside = !inSharpBand(s.sharp, bandMax, sharpTolerance());
+    add('Schärfe', maxSharp > 0 ? percent(s.sharp / maxSharp) + (outside ? ', zu unscharf' : '') : '–');
     body.appendChild(facts);
 
     if (photo.faces.length > 0) body.appendChild(faceList(photo, limit));
@@ -236,18 +345,10 @@ function renderResult() {
     return;
   }
   const limit = blinkLimit();
-  const ranked = rank(ok);
+  const ranked = rank(ok, sharpTolerance());
   suggestedId = ranked[0].id;
-  if (seriesId && favoriteId && store.series[seriesId] !== undefined) {
-    // Keep the counter in line when the slider changes the suggestion.
-    const same = favoriteId === suggestedId;
-    if (store.series[seriesId] !== same) {
-      store.series[seriesId] = same;
-      saveStore(store);
-      renderCounter();
-    }
-  }
   const maxSharp = Math.max(...ranked.map((p) => p.score.sharp));
+  const groupMax = groupMaxSharp(ranked.map((p) => p.score));
   // Blind mode: hide the suggestion until the user has chosen a favorite.
   const blind = els.blind.checked && !favoriteId;
   els.suggestion.hidden = blind;
@@ -256,7 +357,7 @@ function renderResult() {
   if (!blind) renderSuggestion(ranked[0], ranked);
   clear(els.cards);
   const shown = blind ? ok : ranked;
-  shown.forEach((p, i) => els.cards.appendChild(renderCard(p, i + 1, maxSharp, limit, blind)));
+  shown.forEach((p, i) => els.cards.appendChild(renderCard(p, i + 1, maxSharp, groupMax, limit, blind)));
   els.result.hidden = false;
 }
 
@@ -356,5 +457,7 @@ async function handleFiles(fileList) {
 els.input.addEventListener('change', () => handleFiles(els.input.files));
 window.addEventListener('pagehide', releasePhotos);
 
+applySettings();
 renderLimitValue();
+renderToleranceValue();
 renderCounter();
