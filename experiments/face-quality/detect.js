@@ -70,6 +70,8 @@ export async function initDetector(onProgress) {
     baseOptions: { modelAssetBuffer: model, delegate },
     runningMode: 'IMAGE',
     numFaces: 10,
+    // 0.5 took hands and cookies for faces.
+    minFaceDetectionConfidence: 0.7,
     outputFaceBlendshapes: true,
   });
   try {
@@ -208,17 +210,15 @@ function avg(a, b) {
 /** D4 + D5: refine one face on a 512x512 crop and measure it. */
 function measureFace(source, face) {
   const crop = squareAround(face.box, 2, source.width, source.height);
-  let chosen = face;
   const refined = detectRegion(source, crop.x, crop.y, crop.w, crop.h, CROP_SIZE, CROP_SIZE);
-  if (refined.length > 0) {
-    const cc = center(crop);
-    let best = null, bestDist = Infinity;
-    for (const r of refined) {
-      const rc = center(r.box);
-      const d = Math.hypot(rc.x - cc.x, rc.y - cc.y);
-      if (d < bestDist) { bestDist = d; best = r; }
-    }
-    chosen = best;
+  // The second run finds nothing in the crop: not a face (hand, cookie, ...), drop it.
+  if (refined.length === 0) return null;
+  const cc = center(crop);
+  let chosen = null, bestDist = Infinity;
+  for (const r of refined) {
+    const rc = center(r.box);
+    const d = Math.hypot(rc.x - cc.x, rc.y - cc.y);
+    if (d < bestDist) { bestDist = d; chosen = r; }
   }
   const s = chosen.shapes;
   const thumbBox = squareAround(chosen.box, 1.4, source.width, source.height);
@@ -242,7 +242,8 @@ export async function analyzePhoto(file) {
   let source = await loadImage(file);
   try {
     const found = findFaces(source);
-    const faces = found.map((f) => measureFace(source, f));
+    // measureFace returns null for false detections; filter before sorting and wholeSharpness.
+    const faces = found.map((f) => measureFace(source, f)).filter((f) => f !== null);
     faces.sort((a, b) => a.box.x - b.box.x);
     const wholeSharp = faces.length === 0 ? wholeSharpness(source) : 0;
     return { faces, wholeSharp, width: source.width, height: source.height };
