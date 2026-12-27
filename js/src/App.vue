@@ -1,6 +1,7 @@
 <template>
-  <div id="app">
+  <div id="app" :class="{ 'pc-cleanup': currentRoute === '/cleanup' }">
     <div class="app-top-bar" :class="{ 'menu-open': menuOpen }">
+      <button type="button" class="desk-folder" :title="folderStore.selectedFolder || 'Ordner wählen'" aria-label="Ordner wählen" @click="folderStore.openFolderPicker()">📁 {{ deskFolder }}</button>
       <div class="mobile-bar">
         <button type="button" class="mobile-folder" :title="folderStore.selectedFolder || 'Ordner wählen'" aria-label="Ordner wählen" @click="folderStore.openFolderPicker()">📁 {{ shortFolder }}</button>
         <span class="mobile-page">{{ currentPageName }}</span>
@@ -33,7 +34,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from "vue"
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue"
 import { useRouter, useRoute } from "vue-router"
 import FolderBar from "@/components/FolderBar.vue"
 import { useFolderStore } from "@/stores/folderStore"
@@ -63,6 +64,22 @@ const shortFolder = computed(() => {
   return parts.length ? parts[parts.length - 1] : "/"
 })
 
+// Desktop folder button: last two folders of the path (full path in the title).
+const deskFolder = computed(() => {
+  const f = folderStore.selectedFolder
+  if (!f) return "Ordner wählen"
+  const parts = String(f).split("/").filter(Boolean)
+  if (!parts.length) return "/"
+  return parts.length > 2 ? "…/" + parts.slice(-2).join("/") : "/" + parts.join("/")
+})
+
+// The outer #app (from templates/main.php) gets the class too, so the cleanup page can be wider.
+function markRoute() {
+  const outer = document.getElementById("app")
+  if (outer) outer.classList.toggle("pc-cleanup", route.path === "/cleanup")
+}
+watch(() => route.path, () => nextTick(markRoute))
+
 function navigate(path: string) {
   if (route.path === path) {
     window.scrollTo({ top: 0, behavior: "instant" })
@@ -88,7 +105,7 @@ function enforceScroll() {
 }
 
 onMounted(() => {
-  nextTick(() => enforceScroll())
+  nextTick(() => { enforceScroll(); markRoute() })
   window.addEventListener('resize', enforceScroll)
 })
 
@@ -109,6 +126,20 @@ onUnmounted(() => {
 main { flex: 1; min-height: 0; overflow-y: auto; }
 .app-footer { flex-shrink: 0; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e0e0e0; text-align: center; color: #999; font-size: 0.9em; }
 .mobile-bar { display: none; }
+.desk-folder { display: none; }
+/* Desktop: folder button and the six pages in one row (max 52 px); FolderBar row is not shown. */
+@media (min-width: 769px) {
+  .app-top-bar { display: flex; align-items: center; gap: 8px; height: 52px; max-height: 52px; box-sizing: border-box; padding: 4px 0; border-bottom: 1px solid #e0e0e0; }
+  .app-header { display: none; }
+  .desk-folder { display: block; flex: 0 1 auto; min-width: 0; max-width: 40%; height: 40px; padding: 0 12px; border: 1px solid #b3d9f2; border-radius: 8px; background: #f0f8ff; color: #0082c9; font-weight: 600; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .desk-folder:is(:hover, :focus, :active, :focus-visible) { background: #f0f8ff !important; border-color: #b3d9f2 !important; color: #0082c9 !important; }
+  .desk-folder:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: 2px; }
+  .app-nav { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding: 4px; }
+  .nav-link { padding: 8px 14px; white-space: nowrap; }
+  /* Cleanup page: wider app, no footer, small bottom padding. Other pages keep their width and scroll. */
+  #app.pc-cleanup { max-width: 1800px; padding-bottom: 8px; }
+  #app.pc-cleanup .app-footer { display: none; }
+}
 @media (max-width: 768px) {
   #app { padding: 0 8px calc(6px + env(safe-area-inset-bottom)) 8px; max-width: 100vw; }
   .app-footer { display: none; }

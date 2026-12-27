@@ -574,6 +574,8 @@ onUnmounted(() => {
 <style scoped>
 .cleanup-view { position: relative; z-index: 1; max-width: 600px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 8px 10px 12px; box-sizing: border-box; }
 .cleanup-view.cleanup-series { height: 100%; display: flex; flex-direction: column; padding: 4px 6px; }
+/* Desktop: use the full width of #app (no 600 px limit). */
+@media (min-width: 769px) { .cleanup-view { max-width: none; } }
 .loading-screen, .error-screen, .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; color: #666; gap: 12px; text-align: center; }
 .empty-icon { font-size: 48px; }
 .spinner { width: 32px; height: 32px; border: 3px solid #e0e0e0; border-top-color: #0082c9; border-radius: 50%; animation: spin 0.8s linear infinite; }
