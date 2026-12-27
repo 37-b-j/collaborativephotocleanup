@@ -1,6 +1,6 @@
 <template>
   <div id="app">
-    <div class="app-top-bar">
+    <div class="app-top-bar" :class="{ 'menu-open': menuOpen }">
       <div class="mobile-bar">
         <button type="button" class="mobile-folder" :title="folderStore.selectedFolder || 'Ordner wählen'" aria-label="Ordner wählen" @click="folderStore.openFolderPicker()">📁 {{ shortFolder }}</button>
         <span class="mobile-page">{{ currentPageName }}</span>
@@ -114,6 +114,8 @@ main { flex: 1; min-height: 0; overflow-y: auto; }
   .app-footer { display: none; }
   /* Compact header: one row, max 44 px; desktop header and nav are hidden. */
   .app-top-bar { padding-bottom: 0; }
+  /* Raise the top bar only while the menu is open, so the menu is above .cleanup-view (z-index 1) but full-screen overlays (z-index 10000) in main still cover the top bar. */
+  .app-top-bar.menu-open { position: relative; z-index: 10; }
   .app-header, .app-nav { display: none; }
   .mobile-bar { display: flex; align-items: center; gap: 6px; height: 44px; max-height: 44px; box-sizing: border-box; border-bottom: 1px solid #e0e0e0; background: #fff; }
   .mobile-folder { flex: 0 1 auto; min-width: 0; max-width: 45%; height: 40px; padding: 0 10px; border: 1px solid #b3d9f2; border-radius: 8px; background: #f0f8ff; color: #0082c9; font-weight: 600; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
