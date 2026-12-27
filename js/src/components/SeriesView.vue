@@ -69,21 +69,33 @@
         <button type="button" class="sv-done" @click="gridOpen = false">Fertig</button>
       </div>
       <div class="sv-grid">
-        <button
+        <!-- Cell is a div with two sibling buttons (no button inside a button). -->
+        <div
           v-for="(p, i) in photos"
           :key="p.fileId"
-          type="button"
           class="sv-cell"
           :class="{ on: isStarred(p.fileId), off: !isStarred(p.fileId) }"
-          :aria-pressed="isStarred(p.fileId) ? 'true' : 'false'"
-          :aria-label="'Platz ' + rankOf(p.fileId, i) + ', Stern umschalten'"
-          :disabled="blocked"
-          @click="toggle(p.fileId)"
         >
-          <img :src="previewUrl(p.fileId, 256, 256)" :alt="p.name" draggable="false" />
-          <span class="sv-thumb-rank">{{ rankOf(p.fileId, i) }}</span>
-          <span v-if="isStarred(p.fileId)" class="sv-cell-star">★</span>
-        </button>
+          <button
+            type="button"
+            class="sv-cell-toggle"
+            :aria-pressed="isStarred(p.fileId) ? 'true' : 'false'"
+            :aria-label="'Platz ' + rankOf(p.fileId, i) + ', Stern umschalten'"
+            :disabled="blocked"
+            @click="toggle(p.fileId)"
+          >
+            <img :src="previewUrl(p.fileId, 256, 256)" :alt="p.name" draggable="false" />
+            <span class="sv-thumb-rank">{{ rankOf(p.fileId, i) }}</span>
+            <span v-if="isStarred(p.fileId)" class="sv-cell-star">★</span>
+          </button>
+          <button
+            type="button"
+            class="sv-cell-zoom"
+            :aria-label="'Platz ' + rankOf(p.fileId, i) + ' vergrößern'"
+            title="Vergrößern"
+            @click="openZoom(i)"
+          >🔍</button>
+        </div>
       </div>
     </div>
 
@@ -109,12 +121,25 @@
       <span>{{ undoText }}</span>
       <button type="button" @click="emit('undo')">Rückgängig</button>
     </div>
+
+    <PhotoZoom
+      v-if="zoomOpen && current"
+      v-model:index="index"
+      :photos="photos"
+      :caption="single ? title : reasonLine"
+      :starred="isStarred(current.fileId)"
+      :star-disabled="blocked"
+      :single="single"
+      @toggle="toggle"
+      @close="zoomOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount } from "vue"
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import { previewUrl } from "@/utils/previewUrl"
+import PhotoZoom from "@/components/PhotoZoom.vue"
 import type { RankedPhoto, Stars } from "@/faceRating/series"
 import {
   countStars, mainAction, swipeAllowed, proposedStars, allStars, toggleStar, CONFIRM_MS,
@@ -156,6 +181,34 @@ const photoCard = ref<HTMLElement | null>(null)
 const startX = ref(0)
 const startY = ref(0)
 const swiping = ref(false)
+
+// Full screen viewer (PhotoZoom). It never accepts or votes.
+const TAP_MAX_MOVE = 8
+const TAP_MAX_MS = 400
+const zoomOpen = ref(false)
+let startTime = 0
+
+function openZoom(i: number) {
+  if (i >= 0 && i < props.photos.length) index.value = i
+  disarm()
+  zoomOpen.value = true
+}
+
+function isTap(e: PointerEvent): boolean {
+  return Math.abs(e.clientX - startX.value) < TAP_MAX_MOVE
+    && Math.abs(e.clientY - startY.value) < TAP_MAX_MOVE
+    && Date.now() - startTime < TAP_MAX_MS
+}
+
+function onKeyF(e: KeyboardEvent) {
+  if (zoomOpen.value || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.key !== "f" && e.key !== "F") return
+  const t = e.target as HTMLElement | null
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return
+  if (!current.value) return
+  e.preventDefault()
+  openZoom(index.value)
+}
 
 const ids = computed(() => props.photos.map((p) => p.fileId))
 const current = computed(() => props.photos[index.value] ?? props.photos[0] ?? null)
@@ -254,6 +307,7 @@ function resetCard() {
 function onPointerDown(e: PointerEvent) {
   startX.value = e.clientX
   startY.value = e.clientY
+  startTime = Date.now()
   swiping.value = true
   if (photoCard.value) photoCard.value.style.transition = "none"
 }
@@ -276,6 +330,8 @@ function onPointerUp(e: PointerEvent) {
   if (!swiping.value) return
   swiping.value = false
   resetCard()
+  // A short tap without movement opens the viewer; a swipe never does.
+  if (isTap(e)) { openZoom(index.value); return }
   if (blocked.value) return
   const dx = e.clientX - startX.value
   const dy = e.clientY - startY.value
@@ -295,6 +351,7 @@ watch(
   () => {
     index.value = 0
     gridOpen.value = false
+    zoomOpen.value = false
     locked.value = false
     disarm()
     resetCard()
@@ -305,7 +362,11 @@ watch(() => props.busy, (b) => { if (!b) locked.value = false })
 watch(() => props.error, (msg) => { if (msg) locked.value = false })
 watch(() => props.photos.length, (n) => { if (index.value >= n) index.value = 0 })
 
-onBeforeUnmount(disarm)
+onMounted(() => window.addEventListener("keydown", onKeyF))
+onBeforeUnmount(() => {
+  disarm()
+  window.removeEventListener("keydown", onKeyF)
+})
 </script>
 
 <style scoped>
@@ -321,10 +382,10 @@ onBeforeUnmount(disarm)
 .sv-strip { flex-shrink: 0; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 4px 2px; -webkit-overflow-scrolling: touch; }
 .sv-grid-btn { flex-shrink: 0; min-width: 56px; height: 60px; border: 1px solid #ccc; border-radius: 8px; background: #f5f5f5; color: #333; font-weight: 700; font-size: 0.8em; cursor: pointer; }
 .sv-thumb { position: relative; flex-shrink: 0; width: 60px; height: 60px; padding: 0; border: 3px solid transparent; border-radius: 8px; overflow: hidden; background: #111; cursor: pointer; }
-.sv-thumb img, .sv-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sv-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sv-thumb.on, .sv-cell.on { border-color: #2e7d32; }
 .sv-thumb.off, .sv-cell.off { border-color: #c62828; }
-.sv-thumb.off img, .sv-cell.off img { filter: brightness(0.45); }
+.sv-thumb.off img { filter: brightness(0.45); }
 .sv-thumb.current { outline: 2px solid #0082c9; outline-offset: 1px; }
 .sv-thumb-rank { position: absolute; left: 2px; bottom: 2px; min-width: 16px; padding: 0 3px; background: rgba(0, 0, 0, 0.65); color: #fff; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
 .sv-thumb-star { position: absolute; right: 2px; top: 0; color: #ffd54f; font-size: 14px; text-shadow: 0 0 2px #000; }
@@ -332,12 +393,23 @@ onBeforeUnmount(disarm)
 .sv-grid-bar { flex-shrink: 0; display: flex; gap: 6px; padding: 4px 0; }
 .sv-grid-bar button { flex: 1; min-height: 44px; border: 1px solid #ccc; border-radius: 10px; background: #f5f5f5; color: #333; font-weight: 700; cursor: pointer; }
 .sv-grid-bar .sv-done { background: #0082c9; border-color: #0082c9; color: #fff; }
-.sv-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; padding: 2px; }
-.sv-cell { position: relative; aspect-ratio: 1; padding: 0; border: 3px solid transparent; border-radius: 8px; overflow: hidden; background: #111; cursor: pointer; }
+/* Grid rows must never shrink: the grid has a fixed height (flex child), so `auto` rows
+   could be squeezed and aspect-ratio on the cell did not apply, cells overlapped.
+   Rows are max-content, each cell gets its square area from padding-top: 100%. */
+.sv-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 6px; align-content: start; padding: 2px; }
+.sv-cell { position: relative; height: 0; padding-top: 100%; border: 3px solid transparent; border-radius: 8px; overflow: hidden; background: #111; box-sizing: border-box; }
+.sv-cell-toggle { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: none; border-radius: 0; background: #111; cursor: pointer; min-height: 0; }
+.sv-cell-toggle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sv-cell.off .sv-cell-toggle img { filter: brightness(0.45); }
 .sv-cell-star { position: absolute; right: 4px; top: 2px; color: #ffd54f; font-size: 20px; text-shadow: 0 0 2px #000; }
+.sv-cell-zoom { position: absolute; right: 4px; bottom: 4px; z-index: 1; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+@media (min-width: 769px) {
+  .sv-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .sv-cell-zoom { width: 36px; height: 36px; }
+}
 .sv-actions { flex-shrink: 0; display: flex; gap: 8px; padding: 6px 0 4px; }
 .sv-btn { min-height: 48px; border: none; border-radius: 12px; font-weight: 700; font-size: 0.95em; cursor: pointer; padding: 0 12px; }
-.sv-btn:disabled, .sv-star:disabled, .sv-cell:disabled { opacity: 0.5; cursor: default; }
+.sv-btn:disabled, .sv-star:disabled, .sv-cell-toggle:disabled { opacity: 0.5; cursor: default; }
 .sv-later { flex: 0 0 auto; min-width: 88px; background: #eee; color: #333; }
 .sv-main { flex: 1; background: #2e7d32; color: #fff; }
 .sv-main.danger { background: #c62828; }
@@ -357,12 +429,11 @@ onBeforeUnmount(disarm)
 .sv-grid-btn:is(:hover, :focus, :active, :focus-visible),
 .sv-grid-bar button:is(:hover, :focus, :active, :focus-visible) { background: #f5f5f5 !important; border-color: #ccc !important; color: #333 !important; }
 .sv-grid-bar .sv-done:is(:hover, :focus, :active, :focus-visible) { background: #0082c9 !important; border-color: #0082c9 !important; color: #fff !important; }
-.sv-thumb:is(:hover, :focus, :active, :focus-visible),
-.sv-cell:is(:hover, :focus, :active, :focus-visible) { background: #111 !important; border-color: transparent !important; }
-.sv-thumb.on:is(:hover, :focus, :active, :focus-visible),
-.sv-cell.on:is(:hover, :focus, :active, :focus-visible) { border-color: #2e7d32 !important; }
-.sv-thumb.off:is(:hover, :focus, :active, :focus-visible),
-.sv-cell.off:is(:hover, :focus, :active, :focus-visible) { border-color: #c62828 !important; }
+.sv-thumb:is(:hover, :focus, :active, :focus-visible) { background: #111 !important; border-color: transparent !important; }
+.sv-thumb.on:is(:hover, :focus, :active, :focus-visible) { border-color: #2e7d32 !important; }
+.sv-thumb.off:is(:hover, :focus, :active, :focus-visible) { border-color: #c62828 !important; }
+.sv-cell-toggle:is(:hover, :focus, :active, :focus-visible) { background: #111 !important; border-color: transparent !important; }
+.sv-cell-zoom:is(:hover, :focus, :active, :focus-visible) { background: rgba(0, 0, 0, 0.6) !important; border-color: transparent !important; color: #fff !important; }
 .sv-btn:is(:hover, :focus, :active, :focus-visible) { border-color: transparent !important; }
 .sv-later:is(:hover, :focus, :active, :focus-visible) { background: #eee !important; color: #333 !important; }
 .sv-main:is(:hover, :focus, :active, :focus-visible),
@@ -372,5 +443,6 @@ onBeforeUnmount(disarm)
 .sv-undo button:is(:hover, :focus, :active, :focus-visible) { background: transparent !important; border-color: transparent !important; color: #90caf9 !important; }
 /* Visible keyboard focus. */
 .sv-star:focus-visible, .sv-grid-btn:focus-visible, .sv-btn:focus-visible, .sv-grid-bar button:focus-visible, .sv-undo button:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: 2px; }
-.sv-thumb:focus-visible, .sv-cell:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: -2px; }
+.sv-thumb:focus-visible, .sv-cell-toggle:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: -2px; }
+.sv-cell-zoom:focus-visible { outline: 2px solid #fff !important; outline-offset: 1px; }
 </style>
