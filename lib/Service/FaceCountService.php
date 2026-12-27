@@ -9,11 +9,11 @@ use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
 
 /**
- * Counts the faces detected by the Recognize app per file.
+ * Reads the faces detected by the Recognize app per file.
  *
- * Every detected face is counted, whether or not it has been assigned a
+ * Every detected face is returned, whether or not it has been assigned a
  * name or a cluster. Recognize stores one row per face AND user, so the
- * count is always restricted to a single user.
+ * query is always restricted to a single user.
  */
 class FaceCountService {
     private const CHUNK_SIZE = 500;
@@ -26,40 +26,51 @@ class FaceCountService {
     }
 
     /**
+     * Face boxes per file, relative to the image size (0..1).
+     * x/y is the top left corner. Rounded to 4 decimals, sorted by x, then y.
+     *
      * @param int[] $fileIds
-     * @return array<int,int> file id => number of detected faces (files without faces are omitted)
+     * @return array<int, list<array{0:float,1:float,2:float,3:float}>> file id => [x, y, width, height] boxes (files without faces are omitted)
      */
-    public function getFaceCounts(array $fileIds, string $userId): array {
+    public function getFaceBoxes(array $fileIds, string $userId): array {
         $fileIds = array_values(array_unique(array_map('intval', $fileIds)));
         if ($fileIds === []) {
             return [];
         }
 
-        $counts = [];
+        $boxes = [];
         try {
             foreach (array_chunk($fileIds, self::CHUNK_SIZE) as $chunk) {
                 $qb = $this->db->getQueryBuilder();
-                $qb->select('file_id')
-                    ->selectAlias($qb->func()->count('id'), 'faces')
+                $qb->select('file_id', 'x', 'y', 'width', 'height')
                     ->from(self::TABLE)
                     ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-                    ->andWhere($qb->expr()->in('file_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
-                    ->groupBy('file_id');
+                    ->andWhere($qb->expr()->in('file_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
 
                 $result = $qb->executeQuery();
                 try {
                     while (($row = $result->fetch()) !== false) {
-                        $counts[(int)$row['file_id']] = (int)$row['faces'];
+                        $boxes[(int)$row['file_id']][] = [
+                            round((float)$row['x'], 4),
+                            round((float)$row['y'], 4),
+                            round((float)$row['width'], 4),
+                            round((float)$row['height'], 4),
+                        ];
                     }
                 } finally {
                     $result->closeCursor();
                 }
             }
         } catch (\Throwable $e) {
-            $this->logger->info('Recognize face detections unavailable, face counts default to 0: ' . $e->getMessage(), ['exception' => $e]);
+            $this->logger->info('Recognize face detections unavailable, no face boxes: ' . $e->getMessage(), ['exception' => $e]);
             return [];
         }
 
-        return $counts;
+        foreach ($boxes as &$list) {
+            usort($list, fn (array $a, array $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+        }
+        unset($list);
+
+        return $boxes;
     }
 }

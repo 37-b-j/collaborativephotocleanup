@@ -1,5 +1,5 @@
 // Collaborative PhotoCleanup PWA Service Worker
-const CACHE_NAME = "photocleanup-v32";
+const CACHE_NAME = "photocleanup-v33";
 const APP_PREFIX = "/index.php/apps/collaborativephotocleanup";
 
 // Assets to precache on install

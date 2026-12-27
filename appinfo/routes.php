@@ -12,6 +12,7 @@ return [
         ["name" => "api#similarClusters", "url" => "/api/v1/similar-clusters", "verb" => "GET"],
         ["name" => "api#scanStatus", "url" => "/api/v1/scan-status", "verb" => "GET"],
         ["name" => "api#clusterDetail", "url" => "/api/v1/cluster-detail", "verb" => "GET"],
+        ["name" => "api#faceModel", "url" => "/api/v1/face-model", "verb" => "GET"],
         ["name" => "vote#vote", "url" => "/api/v1/vote", "verb" => "POST"],
         ["name" => "vote#getMyVotes", "url" => "/api/v1/my-votes", "verb" => "GET"],
         ["name" => "vote#getVoteStats", "url" => "/api/v1/vote-stats/{fileId}", "verb" => "GET"],
@@ -30,6 +31,7 @@ return [
         ["name" => "cleanup#quarantine", "url" => "/api/v1/cleanup/quarantine", "verb" => "GET"],
         ["name" => "cleanup#restore", "url" => "/api/v1/cleanup/restore", "verb" => "POST"],
         ["name" => "cleanup#emptyQuarantine", "url" => "/api/v1/cleanup/empty-quarantine", "verb" => "POST"],
+        ["name" => "vote#delete", "url" => "/api/v1/vote/delete", "verb" => "DELETE"],
         ["name" => "vote#deleteAll", "url" => "/api/v1/vote/delete-all", "verb" => "DELETE"],
     ],
 ];

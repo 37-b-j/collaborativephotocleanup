@@ -2,8 +2,8 @@
   <div class="cleanup-view">
     <div v-if="!folderStore.selectedFolder" class="empty-state">
       <div class="empty-icon">👁</div>
-      <h2>Kein Ordner ausgeweählt</h2>
-      <p>Wähle oben einen Ordner mit Fotos aus, den du aufäumen möchtest.</p>
+      <h2>Kein Ordner ausgewählt</h2>
+      <p>Wähle oben einen Ordner mit Fotos aus, den du aufräumen möchtest.</p>
     </div>
 
     <template v-else-if="loading">
@@ -18,7 +18,7 @@
       <div class="empty-state">
         <div class="empty-icon">👭</div>
         <h2>Keine Bilder</h2>
-        <p>Im Ordner wurden kiene Bilder gefunden.</p>
+        <p>Im Ordner wurden keine Bilder gefunden.</p>
       </div>
     </template>
 
@@ -74,13 +74,18 @@
         </div>
       </div>
 
+      <SectionOverview v-else-if="viewMode === 'sections'"
+        :good="sectionLists.good" :bad="sectionLists.bad.map((b) => b.fileId)" :single="sectionLists.single"
+        :rating="ratingProgress" :has-clusters="allClusters.length > 0" :warning="ratingWarning"
+        @open="openSection" @series="openSeries" />
+
       <div v-else-if="viewMode === 'overview' && currentCluster" class="cluster-overview" ref="clusterOverviewArea">
         <div class="overview-header">
           <button class="back-btn" @click="viewMode = 'cluster-card'">← Zurück</button>
           <div class="overview-title">Cluster {{ currentClusterIndex + 1 }} / {{ clusters.length }}</div>
           <div class="overview-count">{{ currentCluster.images.length }} Bilder</div>
         </div>
-        <p class="overview-hint">Klick auf ein Bild zem Vergrüßern. Favoriten-Stern rechts oben im Viewer.</p>
+        <p class="overview-hint">Klick auf ein Bild zum Vergrößern. Favoriten-Stern rechts oben im Viewer.</p>
         <div class="overview-grid">
           <div v-for="img in currentCluster.images" :key="img.fileId"
             :class="['overview-card', { 'is-favorite': localFavorites.has(img.fileId) }]"
@@ -105,6 +110,7 @@
 
       <div v-else-if="viewMode === 'cluster-card' && currentCluster" class="cluster-card-mode" ref="clusterCardArea">
         <div class="card-mode-header">
+          <button v-if="allClusters.length > 0" class="section-back" @click="openSections">← Bereiche</button>
           <div class="card-mode-title">Cluster {{ currentClusterIndex + 1 }} / {{ clusters.length }}</div>
           <div class="card-mode-count">{{ currentCluster.images.length }} Bilder</div>
         </div>
@@ -161,7 +167,20 @@
           </div>
         </div>
       </div>
-      <div v-else class="swipe-container">
+      <div v-else-if="favoriteLargeId !== null" class="swipe-detail-overlay" @click.self="favoriteLargeId = null">
+        <div class="detail-header">
+          <button class="detail-back-btn" @click="favoriteLargeId = null">← Zurück</button>
+          <div class="detail-name">Favorit</div>
+        </div>
+        <div class="detail-image-wrap">
+          <img :src="previewUrl(favoriteLargeId, 1024, 1024)" alt="Favorit" class="detail-image" />
+        </div>
+      </div>
+      <div v-else :class="['swipe-container', { 'in-section': activeSection }]">
+        <div v-if="activeSection" class="section-bar">
+          <button class="section-back" @click="openSections">← Bereiche</button>
+          <div class="section-name">{{ sectionTitle }}</div>
+        </div>
         <div class="swipe-header">
           <div class="swipe-header-left">
             <div>
@@ -170,9 +189,9 @@
           </div>
           <div class="progress-bar-wrap"><div class="progress-bar-fill" :style="{ width: progressPercent + '%' }"></div></div>
           <div class="quick-stats">
-            <span class="qs keep">K: {{ stats.keep }}</span>
-            <span class="qs delete">D: {{ stats.delete }}</span>
-            <span class="qs skip">S: {{ stats.skip }}</span>
+            <span class="qs keep">K: {{ swipeStats.keep }}</span>
+            <span class="qs delete">D: {{ swipeStats.delete }}</span>
+            <span class="qs skip">S: {{ swipeStats.skip }}</span>
           </div>
         </div>
         <div class="swipe-content" ref="swipeArea"
@@ -188,10 +207,22 @@
           <div class="name">{{ currentImage!.name }}</div>
           <div class="meta">{{ formatSize(currentImage!.size) }}</div>
         </div>
+        <div v-if="activeSection === 'bad' && currentBad" class="bad-compare">
+          <button class="bad-fav" @click="favoriteLargeId = currentBad.bestId">
+            <img :src="previewUrl(currentBad.bestId, 128, 128)" alt="Favorit" draggable="false" />
+            <span class="bad-fav-label">Favorit</span>
+          </button>
+          <span class="bad-reason">{{ currentBad.reason }}</span>
+        </div>
         <div class="vote-buttons">
           <button class="vote-btn delete" @click="vote('delete')" :disabled="animating">Löschen</button>
           <button class="vote-btn skip" @click="vote('skip')" :disabled="animating">Überspringen</button>
           <button class="vote-btn keep" @click="vote('keep')" :disabled="animating">Behalten</button>
+        </div>
+        <div v-if="activeSection === 'good' || activeSection === 'bad'" class="section-bulk">
+          <button :class="['bulk-btn', activeSection === 'bad' ? 'delete' : 'keep', { confirm: bulkConfirm }]"
+            @click="sectionBulk" :disabled="bulkBusy || bulkCount === 0">{{ bulkLabel }}</button>
+          <div v-if="bulkError" class="bulk-error">{{ bulkError }}</div>
         </div>
       </div>
     </template>
@@ -220,16 +251,41 @@ function abortOrigFetch(): void {
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue"
 import { generateUrl, getCSRFToken } from "@/utils/helpers"
 import { useFolderStore } from "@/stores/folderStore"
+import SectionOverview from "@/components/SectionOverview.vue"
+import { buildSections, type SectionKey, type Sections, type ClusterPick } from "@/faceRating/sections"
+import { rateClusters } from "@/faceRating/useFaceRating"
+import { getSharpTolerance } from "@/faceRating/settings"
+import type { PhotoScore } from "@/faceRating/score"
+import type { FaceBox } from "@/faceRating/cache"
 
 const folderStore = useFolderStore()
 
 interface SwipeImage { id: number; name: string; url: string; size: number; path: string; _origUrl?: string }
-interface ClusterImage { fileId: number; name: string; size: number; mimeType: string; path: string; faces?: number; _origUrl?: string }
+interface ClusterImage { fileId: number; name: string; size: number; mimeType: string; path: string; faces?: number; faceBoxes?: FaceBox[]; _origUrl?: string }
 interface Cluster { id: number; images: ClusterImage[]; count: number; favorite: ClusterImage; favorites?: number[]; totalFaces: number }
 
-type ViewMode = 'swipe' | 'cluster-card' | 'overview'
+type ViewMode = 'swipe' | 'cluster-card' | 'overview' | 'sections'
 
+// Active list of the swipe view (all photos or the photos of one section)
 const images = ref<SwipeImage[]>([])
+// All photos of the folder and all clusters as loaded
+const allImages = ref<SwipeImage[]>([])
+const allClusters = ref<Cluster[]>([])
+
+// Sections "Gut", "Schlecht", "Einzelfotos"
+const SECTION_TITLES: Record<SectionKey, string> = { good: 'Gut', bad: 'Schlecht', single: 'Einzelfotos' }
+const activeSection = ref<SectionKey | null>(null)
+const sectionLists = ref<Sections>({ good: [], bad: [], single: [], picks: new Map() })
+const ratingProgress = ref<{ done: number; total: number } | null>(null)
+const ratingWarning = ref("")
+const favoriteLargeId = ref<number | null>(null)
+let scores = new Map<number, PhotoScore | null>()
+let ratingAbort: AbortController | null = null
+
+const bulkConfirm = ref(false)
+const bulkBusy = ref(false)
+const bulkError = ref("")
+let bulkTimer: ReturnType<typeof setTimeout> | null = null
 const loading = ref(false)
 const error = ref<string | null>(null)
 const currentIndex = ref(0)
@@ -283,6 +339,7 @@ const currentImage = computed(() => {
 })
 
 const allDone = computed(() => {
+  if (viewMode.value === 'sections') return false
   if (viewMode.value === 'cluster-card' && clusters.value.length > 0) return false
   if (viewMode.value === 'overview' && clusters.value.length > 0) return false
   if (images.value.length === 0) return false
@@ -299,12 +356,50 @@ const stats = computed(() => {
   return { keep: k, delete: d, skip: s }
 })
 
+// Counts of the active section (or of all votes outside a section)
+const swipeStats = computed(() => {
+  if (!activeSection.value) return stats.value
+  let k = 0, d = 0, s = 0
+  for (const img of images.value) {
+    const v = votes.value[img.id]
+    if (v === 1) k++
+    else if (v === 0) d++
+    else if (v === -1) s++
+  }
+  return { keep: k, delete: d, skip: s }
+})
+
 const progressPercent = computed(() => {
-  if (clusters.value.length > 0) {
+  if (clusters.value.length > 0 && !activeSection.value) {
     if (clusters.value.length === 0) return 0
     return Math.round((currentClusterIndex.value / clusters.value.length) * 100)
   }
+  if (activeSection.value) {
+    if (images.value.length === 0) return 0
+    const voted = images.value.filter(img => votes.value[img.id] !== undefined).length
+    return Math.round((voted / images.value.length) * 100)
+  }
   return images.value.length === 0 ? 0 : Math.round((Object.keys(votes.value).length / images.value.length) * 100)
+})
+
+const sectionTitle = computed(() => activeSection.value ? SECTION_TITLES[activeSection.value] : "")
+
+const currentBad = computed(() => {
+  if (activeSection.value !== 'bad' || !currentImage.value) return null
+  const id = currentImage.value.id
+  return sectionLists.value.bad.find(b => b.fileId === id) || null
+})
+
+// Open photos of the active section, target of the bulk button
+const bulkIds = computed(() => images.value
+  .filter(img => votes.value[img.id] === undefined || votes.value[img.id] === -1)
+  .map(img => img.id))
+const bulkCount = computed(() => bulkIds.value.length)
+const bulkLabel = computed(() => {
+  const n = bulkCount.value
+  const photos = n === 1 ? "1 Foto" : n + " Fotos"
+  if (activeSection.value === 'bad') return bulkConfirm.value ? "Wirklich " + photos + " vormerken?" : "Alle zum Löschen vormerken"
+  return bulkConfirm.value ? "Wirklich " + photos + " behalten?" : "Alle behalten"
 })
 
 const scanPercent = computed(() => {
@@ -355,7 +450,17 @@ watch(loading, (isLoading) => {
 async function loadAll() {
     if (!folderStore.selectedFolder) return
   abortOrigFetch()
+  abortRating()
   images.value = []
+  allImages.value = []
+  allClusters.value = []
+  sectionLists.value = { good: [], bad: [], single: [], picks: new Map() }
+  scores = new Map()
+  ratingProgress.value = null
+  ratingWarning.value = ""
+  activeSection.value = null
+  favoriteLargeId.value = null
+  resetBulk()
   clusters.value = []
   currentClusterIndex.value = 0
   currentIndex.value = 0
@@ -380,9 +485,9 @@ async function loadAll() {
     if (unvotedClusters.length > 0) {
       clusters.value = unvotedClusters
       currentClusterIndex.value = 0
-      viewMode.value = 'cluster-card'
-      scrollToCard()
-      console.log("[CleanupView] loadAll: switching to cluster-card, unvoted clusters=", unvotedClusters.length)
+      void startRating()
+      openSections()
+      console.log("[CleanupView] loadAll: switching to sections, unvoted clusters=", unvotedClusters.length)
     } else {
       viewMode.value = 'swipe'
       console.log("[CleanupView] loadAll: all clusters already voted, staying in swipe")
@@ -406,8 +511,8 @@ async function resetAll() {
       }).catch(() => {})
     )
   }
-  // Also delete votes for current images
-  for (const img of images.value) {
+  // Also delete votes for all images of the folder
+  for (const img of allImages.value) {
     promises.push(
       fetch(generateUrl("api/v1/vote/delete"), {
         method: "DELETE",
@@ -447,6 +552,7 @@ async function loadImages() {
       size: img.size || 0,
       path: img.path || "",
     }))
+    allImages.value = images.value
     advance()
   } catch (e: any) { error.value = e.message || "Fehler" }
   finally { loading.value = false }
@@ -467,6 +573,7 @@ async function loadClusters() {
     console.log("[CleanupView] loadClusters: data", data)
     if (data.clusters && data.clusters.length > 0) {
       clusters.value = data.clusters
+      allClusters.value = data.clusters
       console.log("[CleanupView] loadClusters: set", clusters.value.length, "clusters")
     } else {
       console.log("[CleanupView] loadClusters: no clusters in response")
@@ -602,6 +709,7 @@ function vote(voteVal: string) {
     advance()
     scrollToSwipe()
     animating.value = false
+    if (activeSection.value && currentIndex.value >= images.value.length) finishSection()
   }, 300)
 }
 
@@ -675,9 +783,13 @@ function skipCluster() {
       }
     }
     clusters.value = []
-    viewMode.value = 'swipe'
-    advance()
-    scrollToSwipe()
+    if (allClusters.value.length > 0) {
+      openSections()
+    } else {
+      viewMode.value = 'swipe'
+      advance()
+      scrollToSwipe()
+    }
   } else {
     scrollToCard()
   }
@@ -689,9 +801,13 @@ function advanceToNextCluster() {
   abortOrigFetch()
   clusters.value.splice(currentClusterIndex.value, 1)
   if (clusters.value.length === 0) {
-    viewMode.value = 'swipe'
-    advance()
-    scrollToSwipe()
+    if (allClusters.value.length > 0) {
+      openSections()
+    } else {
+      viewMode.value = 'swipe'
+      advance()
+      scrollToSwipe()
+    }
   } else {
     if (currentClusterIndex.value >= clusters.value.length) {
       currentClusterIndex.value = 0
@@ -958,11 +1074,11 @@ async function voteClusterDeleteAll() {
       method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", "requesttoken": getCSRFToken() },
       body: JSON.stringify({ fileId: img.fileId, vote: 0 }),
     }).catch(() => {})
-    clusterVoteProgress.value = "Ösche " + (i + 1) + " / " + cluster.images.length + "..."
+    clusterVoteProgress.value = "Lösche " + (i + 1) + " / " + cluster.images.length + "..."
     if (i % 3 === 2) await new Promise((r) => setTimeout(r, 50))
   }
   saveToStorage()
-  clusterVoteProgress.value = "Fertig! " + cluster.images.length + " Bilder tum Löschen markiert."
+  clusterVoteProgress.value = "Fertig! " + cluster.images.length + " Bilder zum Löschen markiert."
   setTimeout(() => {
     clusterAnimating.value = false
     clusterVoteProgress.value = ""
@@ -974,7 +1090,7 @@ async function overviewApplyFavorites() {
   if (clusterAnimating.value || !currentCluster.value || localFavorites.value.size === 0) return
   clusterAnimating.value = true
   const cluster = currentCluster.value
-  clusterVoteProgress.value = "Übernimmte " + localFavorites.value.size + " Favoriten..."
+  clusterVoteProgress.value = "Übernehme " + localFavorites.value.size + " Favoriten..."
   const favIds = Array.from(localFavorites.value)
   for (let i = 0; i < favIds.length; i++) {
     const fid = favIds[i]
@@ -994,7 +1110,7 @@ async function overviewApplyFavorites() {
       method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", "requesttoken": getCSRFToken() },
       body: JSON.stringify({ fileId: img.fileId, vote: 0 }),
     }).catch(() => {})
-    clusterVoteProgress.value = "Markiere " + (i + 1) + " / " + others.length + " tum Löschen..."
+    clusterVoteProgress.value = "Markiere " + (i + 1) + " / " + others.length + " zum Löschen..."
     if (i % 3 === 2) await new Promise((r) => setTimeout(r, 50))
   }
   saveToStorage()
@@ -1034,6 +1150,178 @@ async function voteKeepAll() {
   }, 500)
 }
 
+// ---- Sections "Gut", "Schlecht", "Einzelfotos" ----
+
+function abortRating(): void {
+  if (ratingAbort) {
+    ratingAbort.abort()
+    ratingAbort = null
+  }
+}
+
+// Rate all photos of all series in the background (cached results come from IndexedDB)
+async function startRating() {
+  abortRating()
+  const ctrl = new AbortController()
+  ratingAbort = ctrl
+  const map = scores
+  const list = allClusters.value
+  const total = list.reduce((n, c) => n + c.images.length, 0)
+  ratingWarning.value = ""
+  if (total === 0) { ratingProgress.value = null; return }
+  ratingProgress.value = { done: 0, total }
+  try {
+    await rateClusters(list, (p) => {
+      if (ratingAbort === ctrl) ratingProgress.value = { done: p.done, total: p.total }
+    }, ctrl.signal, { scores: map, onWarning: (m) => { ratingWarning.value = m } })
+  } catch (e) {
+    if (ctrl.signal.aborted) return
+    console.warn("[CleanupView] rating failed", e)
+  }
+  if (ratingAbort !== ctrl) return
+  ratingAbort = null
+  ratingProgress.value = null
+  // Recompute only outside the swipe view (not in the middle of swiping)
+  if (viewMode.value === 'sections' || viewMode.value === 'cluster-card') recomputeSections()
+}
+
+// Use best and good photos as favorite/favorites of the series cards after rating
+function applyPicks(picks: Map<number, ClusterPick>) {
+  for (const cluster of allClusters.value) {
+    const pick = picks.get(cluster.id)
+    if (!pick || !pick.rated) continue
+    const best = cluster.images.find((i: ClusterImage) => i.fileId === pick.bestId)
+    if (!best) continue
+    cluster.favorite = best
+    cluster.favorites = pick.goodIds.slice()
+  }
+}
+
+function recomputeSections() {
+  const res = buildSections(allClusters.value, scores, votes.value, getSharpTolerance(), allImages.value.map((i) => i.id))
+  sectionLists.value = res
+  applyPicks(res.picks)
+}
+
+function resetBulk() {
+  bulkConfirm.value = false
+  bulkError.value = ""
+  if (bulkTimer) { clearTimeout(bulkTimer); bulkTimer = null }
+}
+
+function openSections() {
+  abortOrigFetch()
+  activeSection.value = null
+  favoriteLargeId.value = null
+  detailImage.value = null
+  swipeDetailImage.value = null
+  resetBulk()
+  images.value = allImages.value
+  currentIndex.value = 0
+  skipRound = false
+  recomputeSections()
+  const l = sectionLists.value
+  if (!ratingProgress.value && l.good.length + l.bad.length + l.single.length === 0) {
+    // All areas are empty: show the existing finished view
+    currentIndex.value = images.value.length
+    viewMode.value = 'swipe'
+    return
+  }
+  viewMode.value = 'sections'
+}
+
+function openSection(key: SectionKey) {
+  if (ratingProgress.value && key !== 'single') return
+  const l = sectionLists.value
+  const ids = key === 'good' ? l.good : key === 'bad' ? l.bad.map((b) => b.fileId) : l.single
+  if (ids.length === 0) return
+  const byId = new Map<number, SwipeImage>()
+  for (const img of allImages.value) byId.set(img.id, img)
+  for (const cl of allClusters.value) {
+    for (const ci of cl.images) {
+      if (!byId.has(ci.fileId)) byId.set(ci.fileId, { id: ci.fileId, name: ci.name, url: previewUrl(ci.fileId, 512, 512), size: ci.size, path: ci.path })
+    }
+  }
+  // Skipped photos come back when the section is opened again
+  for (const id of ids) {
+    if (votes.value[id] === -1) delete votes.value[id]
+  }
+  saveToStorage()
+  images.value = ids.map((id) => byId.get(id)).filter((i): i is SwipeImage => !!i)
+  activeSection.value = key
+  resetBulk()
+  currentIndex.value = 0
+  // No second round of skipped photos inside a section
+  skipRound = true
+  advance()
+  viewMode.value = 'swipe'
+}
+
+function openSeries() {
+  const open = allClusters.value.filter((cl) => cl.images.some((img) => votes.value[img.fileId] === undefined))
+  if (open.length === 0) return
+  activeSection.value = null
+  resetBulk()
+  images.value = allImages.value
+  currentIndex.value = 0
+  skipRound = false
+  clusters.value = open
+  currentClusterIndex.value = 0
+  skippedClusterIds.value = new Set()
+  localFavorites.value = new Set()
+  viewMode.value = 'cluster-card'
+}
+
+function finishSection() {
+  openSections()
+}
+
+async function sectionBulk() {
+  const section = activeSection.value
+  if (bulkBusy.value || (section !== 'good' && section !== 'bad')) return
+  if (!bulkConfirm.value) {
+    bulkError.value = ""
+    bulkConfirm.value = true
+    bulkTimer = setTimeout(() => { bulkConfirm.value = false; bulkTimer = null }, 4000)
+    return
+  }
+  resetBulk()
+  const del = section === 'bad'
+  const ids = bulkIds.value.slice()
+  if (ids.length === 0) return
+  const url = generateUrl(del ? "api/v1/vote/bulk-delete" : "api/v1/vote/bulk-keep")
+  bulkBusy.value = true
+  try {
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200)
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", "requesttoken": getCSRFToken() },
+        body: JSON.stringify({ fileIds: chunk }),
+      })
+      if (!resp.ok) throw new Error("HTTP " + resp.status)
+      const data = await resp.json().catch(() => null)
+      const failed = new Set<number>()
+      if (data && data.success === false && Array.isArray(data.errorDetails)) {
+        for (const d of data.errorDetails) failed.add(Number(d.fileId))
+      }
+      // Mark locally only after the server answered
+      for (const id of chunk) {
+        if (!failed.has(id)) votes.value[id] = del ? 0 : 1
+      }
+      saveToStorage()
+      if (failed.size > 0) throw new Error("Teilweise fehlgeschlagen")
+    }
+  } catch (e) {
+    console.warn("[CleanupView] bulk vote failed", e)
+    bulkError.value = "Das Vormerken hat nicht geklappt. Die übrigen Fotos bleiben unverändert."
+  } finally {
+    bulkBusy.value = false
+  }
+  advance()
+  if (currentIndex.value >= images.value.length) finishSection()
+}
+
 const navHandler = () => {
   if (images.value.length > 0 || clusters.value.length > 0) {
     scrollToCurrent()
@@ -1055,11 +1343,13 @@ onUnmounted(() => {
   stopScanPolling()
   document.body.style.overflow = ""
   abortOrigFetch()
+  abortRating()
+  resetBulk()
   clearHiresCache()
 })
 </script>
 <style scoped>
-.cleanup-view { position: relative; z-index: 1; max-width: 600px; margin: 0 auto; }
+.cleanup-view { position: relative; z-index: 1; max-width: 600px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 8px 10px 12px; box-sizing: border-box; }
 
 .loading-screen, .error-screen, .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; color: #666; gap: 12px; text-align: center; }
 .empty-icon { font-size: 48px; }
@@ -1195,6 +1485,27 @@ onUnmounted(() => {
   .main-card img { max-height: max(200px, calc(100dvh - 470px)); }
   .card-deck { min-height: 200px; }
 }
+
+/* Sections view */
+.section-bar { display: flex; align-items: center; gap: 10px; }
+.section-back { min-height: 44px; min-width: 44px; padding: 8px 14px; background: #f0f0f0; color: #333; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 0.9em; }
+.section-name { font-weight: 800; color: #333; font-size: 1.05em; }
+.swipe-container.in-section { gap: 8px; }
+.bad-compare { display: flex; align-items: center; justify-content: center; gap: 10px; flex-shrink: 0; }
+.bad-fav { position: relative; display: block; width: 56px; height: 56px; padding: 0; border: 2px solid #ffd54f; border-radius: 8px; overflow: hidden; background: #111; cursor: pointer; }
+.bad-fav img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bad-fav-label { position: absolute; left: 0; right: 0; bottom: 0; font-size: 0.6em; color: #fff; background: rgba(0,0,0,0.6); text-align: center; }
+.bad-reason { font-size: 0.85em; font-weight: 700; color: #c62828; background: #ffebee; padding: 4px 10px; border-radius: 10px; }
+.section-bulk { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 12px; }
+.bulk-btn { min-height: 44px; padding: 8px 16px; border: none; border-radius: 12px; font-weight: 700; font-size: 0.85em; color: #fff; cursor: pointer; max-width: 100%; }
+.bulk-btn.keep { background: #4caf50; }
+.bulk-btn.delete { background: #f44336; }
+.bulk-btn.confirm { background: #e65100; }
+.bulk-btn:disabled { opacity: 0.5; cursor: default; }
+.bulk-error { font-size: 0.8em; color: #c62828; text-align: center; }
+.swipe-container.in-section .vote-buttons { padding: 4px 0 8px; }
+.swipe-container.in-section .vote-btn { min-height: 44px; }
+.cleanup-view .swipe-container.in-section .image-card img { max-height: max(160px, calc(100dvh - 520px)); }
 
 .scan-banner { max-width: 600px; margin: 20px auto; padding: 20px 24px; background: #e3f2fd; border-radius: 14px; border-left: 4px solid #0082c9; text-align: center; }
 .scan-banner-icon { font-size: 32px; margin-bottom: 8px; }

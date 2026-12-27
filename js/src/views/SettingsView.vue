@@ -28,6 +28,38 @@
     </div>
 
     <div class="settings-section">
+      <h3>Bewertung der Fotos</h3>
+      <label class="slider-row">
+        <span class="slider-label">Auge gilt als zu ab <strong>{{ blinkLimit.toFixed(2).replace('.', ',') }}</strong></span>
+        <input
+          type="range"
+          :min="BLINK_LIMIT.min"
+          :max="BLINK_LIMIT.max"
+          :step="BLINK_LIMIT.step"
+          v-model.number="blinkLimit"
+          @change="onBlinkLimitChange"
+        />
+      </label>
+      <p>Je kleiner der Wert, desto eher gilt ein halb geschlossenes Auge schon als zu (Standard 0,5).</p>
+      <label class="slider-row">
+        <span class="slider-label">Schärfe egal bis <strong>{{ sharpTolerance }} %</strong></span>
+        <input
+          type="range"
+          :min="SHARP_TOLERANCE.min"
+          :max="SHARP_TOLERANCE.max"
+          :step="SHARP_TOLERANCE.step"
+          v-model.number="sharpTolerance"
+          @change="onSharpToleranceChange"
+        />
+      </label>
+      <p>Fotos, die höchstens so viel unschärfer sind als das schärfste, gelten als gleich scharf, dann entscheiden Augen und Lächeln (Standard 10 %).</p>
+      <button class="reset-btn" @click="recalculate" :disabled="clearing">
+        {{ clearing ? 'Wird geleert...' : 'Bewertungen neu berechnen' }}
+      </button>
+      <p v-if="clearDone" class="success-msg">{{ clearDone }}</p>
+    </div>
+
+    <div class="settings-section">
       <h3>Daten zurücksetzen</h3>
       <p>Setzt alle Bewertungen (Löschen/Behalten) zurück und startet die Aufräum-Ansicht neu. Die Bilder bleiben erhalten.</p>
       <button class="reset-btn" @click="resetAll" :disabled="resetting">
@@ -47,6 +79,35 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { generateUrl, getCSRFToken } from '@/utils/helpers'
+import {
+  BLINK_LIMIT, SHARP_TOLERANCE,
+  getBlinkLimit, setBlinkLimit, getSharpTolerancePercent, setSharpTolerancePercent,
+} from '@/faceRating/settings'
+import { clearCache } from '@/faceRating/cache'
+
+const blinkLimit = ref(getBlinkLimit())
+const sharpTolerance = ref(getSharpTolerancePercent())
+const clearing = ref(false)
+const clearDone = ref('')
+
+function onBlinkLimitChange() {
+  blinkLimit.value = setBlinkLimit(Number(blinkLimit.value))
+}
+
+function onSharpToleranceChange() {
+  sharpTolerance.value = setSharpTolerancePercent(Number(sharpTolerance.value))
+}
+
+async function recalculate() {
+  clearing.value = true
+  clearDone.value = ''
+  try {
+    await clearCache()
+    clearDone.value = 'Die Bewertungen werden beim nächsten Öffnen eines Ordners neu berechnet.'
+  } finally {
+    clearing.value = false
+  }
+}
 
 const THRESHOLD_STORAGE_KEY = 'photocleanup_cluster_threshold'
 
@@ -245,6 +306,21 @@ async function resetAll() {
   color: #aaa !important;
   margin-top: 8px !important;
   text-align: center;
+}
+
+.slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 6px;
+  color: #333;
+  font-size: 0.95em;
+}
+
+.slider-row input[type="range"] {
+  width: 100%;
+  min-height: 44px;
+  accent-color: #0082c9;
 }
 
 .reset-btn {

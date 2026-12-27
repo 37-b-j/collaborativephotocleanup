@@ -13,14 +13,16 @@ use OCP\IDBConnection;
 
 /**
  * Builds an IDBConnection mock whose query builders answer the Recognize
- * face count query. Only OCP interfaces are mocked.
+ * face detection query. Only OCP interfaces are mocked.
  */
 trait RecognizeDbMockTrait {
     /** @var list<array{table: ?string, params: list<array{0: mixed, 1: mixed}>, eq: list<array>, in: list<array>, groupBy: list<mixed>}> */
     protected array $queries = [];
 
     /**
-     * @param array<int,int> $faces  file id => face count (for the requested user)
+     * @param list<array{0:int,1:float,2:float,3:float,4:float,5?:string}> $faces
+     *        detection rows [file id, x, y, width, height, user (default alice)],
+     *        returned in this order when file id and user match the query
      * @param \Throwable|null $error thrown by executeQuery() if set
      */
     protected function createRecognizeDb(array $faces = [], ?\Throwable $error = null): IDBConnection {
@@ -80,10 +82,23 @@ trait RecognizeDbMockTrait {
                     $ids = $value;
                 }
             }
+            // The user is whatever value is bound to the user_id comparison.
+            $user = null;
+            foreach ($q['eq'] as [$column, $placeholder]) {
+                if ($column === 'user_id') {
+                    $user = $q['params'][(int)substr((string)$placeholder, strlen(':dcValue')) - 1][0];
+                }
+            }
             $rows = [];
-            foreach ($ids as $id) {
-                if (isset($faces[$id])) {
-                    $rows[] = ['file_id' => (string)$id, 'faces' => (string)$faces[$id]];
+            foreach ($faces as $face) {
+                if (in_array($face[0], $ids, true) && ($face[5] ?? 'alice') === $user) {
+                    $rows[] = [
+                        'file_id' => (string)$face[0],
+                        'x' => (string)$face[1],
+                        'y' => (string)$face[2],
+                        'width' => (string)$face[3],
+                        'height' => (string)$face[4],
+                    ];
                 }
             }
             $result = $this->createMock(IResult::class);

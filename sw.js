@@ -1,6 +1,6 @@
 // Collaborative PhotoCleanup PWA Service Worker
 // Scope: /apps/collaborativephotocleanup/
-var CACHE_NAME = "photocleanup-v32";
+var CACHE_NAME = "photocleanup-v33";
 
 self.addEventListener("install", function(event) {
   console.log("[PhotoCleanup SW] Install");

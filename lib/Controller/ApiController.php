@@ -7,6 +7,8 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\FileDisplayResponse;
+use OCP\AppFramework\Http\DataDisplayResponse;
+use OCP\AppFramework\Http\Response;
 use OCP\IRequest;
 use OCP\Files\IRootFolder;
 use OCP\Files\Folder;
@@ -204,6 +206,27 @@ class ApiController extends Controller {
         } catch (\RuntimeException $e) {
             return new JSONResponse(['error' => $e->getMessage()], 404);
         }
+    }
+
+    /**
+     * Serves the MediaPipe face landmarker model. Delivered through a route
+     * because some web servers do not serve unknown file extensions.
+     *
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function faceModel(): Response {
+        $path = __DIR__ . '/../../resources/face_landmarker.task';
+        $data = is_file($path) ? file_get_contents($path) : false;
+        if ($data === false) {
+            return new JSONResponse(['error' => 'Face model not found'], 404);
+        }
+        $response = new DataDisplayResponse($data, 200, [
+            'Content-Type' => 'application/octet-stream',
+            'Content-Length' => (string)strlen($data),
+        ]);
+        $response->cacheFor(31536000, false, true);
+        return $response;
     }
 
     /**
