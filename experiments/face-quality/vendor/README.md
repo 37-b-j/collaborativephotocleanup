@@ -17,13 +17,14 @@ All files are loaded locally (no CDN). Do not edit them.
 | `wasm/vision_wasm_internal.wasm` | `c17c385bfc0000852dacf350f92c19a0e4bc353c2e17d96a866259bc9f68fe8e` |
 | `LICENSE` | `8707eef0533987efc5b155d64761eeb6e20793f50b9bd1a68dad1cf4719d0ed8` |
 
-## face_landmarker.bin
+## face_landmarker.txt
 
 - Model: MediaPipe Face Landmarker `face_landmarker.task` (float16, version 1),
-  renamed to `.bin`
+  stored as base64 text (single line, `base64 -w0`) because the web host does
+  not serve `.bin` files; `detect.js` decodes it in the browser
 - Source: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 - Mirror (not used): https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/face_landmarker.task
-- sha256: `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff` (3758596 bytes)
+- sha256 of the decoded file (`base64 -d face_landmarker.txt`): `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff` (3758596 bytes decoded)
 - License: Apache-2.0 according to the model page
   https://huggingface.co/litert-community/MediaPipe-FaceLandmarker (`license: apache-2.0`).
   The Google storage URL itself carries no license text; the Google model card

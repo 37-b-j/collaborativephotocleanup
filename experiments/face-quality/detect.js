@@ -23,16 +23,24 @@ function ctx2d(canvas) {
   return canvas.getContext('2d', { willReadFrequently: true });
 }
 
+// base64 text because the web host does not serve .bin files
+function decodeBase64Bytes(bytes) {
+  const bin = atob(new TextDecoder().decode(bytes).trim());
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 /** Fetch the model with real byte progress. onProgress(loaded, total|0). */
 async function fetchModel(onProgress) {
-  const url = new URL('./vendor/face_landmarker.bin', import.meta.url);
+  const url = new URL('./vendor/face_landmarker.txt', import.meta.url);
   const res = await fetch(url);
   if (!res.ok) throw new Error('Modell konnte nicht geladen werden (' + res.status + ')');
   const total = Number(res.headers.get('content-length')) || 0;
   if (!res.body || !res.body.getReader) {
     const buf = new Uint8Array(await res.arrayBuffer());
     if (onProgress) onProgress(buf.length, buf.length);
-    return buf;
+    return decodeBase64Bytes(buf);
   }
   const reader = res.body.getReader();
   const chunks = [];
@@ -47,7 +55,7 @@ async function fetchModel(onProgress) {
   const out = new Uint8Array(loaded);
   let pos = 0;
   for (const c of chunks) { out.set(c, pos); pos += c.length; }
-  return out;
+  return decodeBase64Bytes(out);
 }
 
 /** D1: create the landmarker, GPU first, CPU as fallback. */
