@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\CollaborativePhotoCleanup\Controller;
 
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 
@@ -28,6 +29,11 @@ class PageController extends Controller {
         \OCP\Util::addHeader("link", ["rel" => "icon", "type" => "image/png", "sizes" => "192x192", "href" => \OC::$WEBROOT . "/apps/collaborativephotocleanup/img/icon-192.png"]);
         \OCP\Util::addHeader("link", ["rel" => "apple-touch-icon", "href" => \OC::$WEBROOT . "/apps/collaborativephotocleanup/img/icon-192.png"]);
         
-        return new TemplateResponse("collaborativephotocleanup", "main");
+        $response = new TemplateResponse("collaborativephotocleanup", "main");
+        // MediaPipe face rating runs as WebAssembly in the browser.
+        $csp = new ContentSecurityPolicy();
+        $csp->allowEvalWasm(true);
+        $response->setContentSecurityPolicy($csp);
+        return $response;
     }
 }

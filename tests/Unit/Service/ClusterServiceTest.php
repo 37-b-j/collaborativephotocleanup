@@ -69,16 +69,32 @@ class ClusterServiceTest extends TestCase {
             $userSession,
             $clusterDb,
             new PhashCalculator($rootFolder, $logger),
-            new FaceCountService($this->createRecognizeDb($faces, $recognizeError), $logger),
+            new FaceCountService($this->createRecognizeDb(self::boxesFromCounts($faces), $recognizeError), $logger),
             $logger
         );
 
         return $service->findClusters($folder, $threshold);
     }
 
+    /**
+     * Turns file id => face count into Recognize rows for alice:
+     * face n of a file sits at x = 0.1 * n, y = 0.2, size 0.05 x 0.1.
+     *
+     * @param array<int,int> $counts
+     */
+    private static function boxesFromCounts(array $counts): array {
+        $rows = [];
+        foreach ($counts as $fileId => $count) {
+            for ($n = 0; $n < $count; $n++) {
+                $rows[] = [$fileId, 0.1 * $n, 0.2, 0.05, 0.1];
+            }
+        }
+        return $rows;
+    }
+
     private function assertRecognizeQueriedOnceForAlice(array $expectedIds): void {
         $queries = $this->executedQueries();
-        $this->assertCount(1, $queries, 'face counts must be fetched exactly once');
+        $this->assertCount(1, $queries, 'face boxes must be fetched exactly once');
         $params = array_column($queries[0]['params'], 0);
         $this->assertContains('alice', $params);
         $this->assertContains($expectedIds, $params);
@@ -136,7 +152,30 @@ class ClusterServiceTest extends TestCase {
         $cluster = $result['clusters'][0];
         $this->assertSame(2, $cluster['favorite']['fileId']);
         $this->assertSame([0, 0, 0], array_column($cluster['images'], 'faces'));
+        $this->assertSame([[], [], []], array_column($cluster['images'], 'faceBoxes'));
         $this->assertSame(0, $cluster['totalFaces']);
+    }
+
+    /** A2: every image carries its face boxes, faces equals the number of boxes. */
+    public function testFacesEqualsNumberOfFaceBoxes(): void {
+        $result = $this->runFindClusters(
+            [
+                ['id' => 1, 'size' => 100, 'hash' => self::HASH],
+                ['id' => 2, 'size' => 9000, 'hash' => self::HASH],
+                ['id' => 3, 'size' => 500, 'hash' => self::HASH],
+            ],
+            [1 => 3, 3 => 1]
+        );
+
+        $cluster = $result['clusters'][0];
+        $this->assertSame([1, 3, 2], array_column($cluster['images'], 'fileId'));
+        foreach ($cluster['images'] as $image) {
+            $this->assertArrayHasKey('faceBoxes', $image);
+            $this->assertSame(count($image['faceBoxes']), $image['faces']);
+        }
+        $this->assertSame([[0.0, 0.2, 0.05, 0.1], [0.1, 0.2, 0.05, 0.1], [0.2, 0.2, 0.05, 0.1]], $cluster['images'][0]['faceBoxes']);
+        $this->assertSame($cluster['images'][0], $cluster['favorite']);
+        $this->assertSame(4, $cluster['totalFaces']);
     }
 
     /** T1: 2/2/1 faces -> both photos with 2 faces are favorites, largest first. */

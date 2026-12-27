@@ -138,11 +138,11 @@ class ClusterService {
             $fileIds = array_map(fn($img) => $img["node"]->getId(), $images);
             $cachedHashes = $this->getCachedPHashes($fileIds);
 
-            // Face counts come from the Recognize app, fetched once for all images
+            // Face boxes come from the Recognize app, fetched once for all images
             // of the folder and the logged-in user. Missing entries mean 0 faces.
             $user = $this->userSession->getUser();
-            $faceCounts = $user !== null
-                ? $this->faceCountService->getFaceCounts($fileIds, $user->getUID())
+            $faceBoxes = $user !== null
+                ? $this->faceCountService->getFaceBoxes($fileIds, $user->getUID())
                 : [];
 
             $uncachedCount = 0;
@@ -176,7 +176,8 @@ class ClusterService {
                 $hashes[] = [
                     "index" => $index,
                     "hash" => $hash,
-                    "faces" => $faceCounts[$fileId] ?? 0,
+                    "faces" => count($faceBoxes[$fileId] ?? []),
+                    "faceBoxes" => $faceBoxes[$fileId] ?? [],
                 ];
             }
 
@@ -235,6 +236,7 @@ class ClusterService {
                         "mimeType" => $img["node"]->getMimeType(),
                         "path" => $img["node"]->getPath(),
                         "faces" => $item["faces"],
+                        "faceBoxes" => $item["faceBoxes"],
                     ];
                 }
 

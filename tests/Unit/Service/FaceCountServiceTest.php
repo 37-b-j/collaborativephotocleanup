@@ -21,16 +21,46 @@ class FaceCountServiceTest extends TestCase {
 
         $service = new FaceCountService($db, $this->createMock(LoggerInterface::class));
 
-        $this->assertSame([], $service->getFaceCounts([], 'alice'));
+        $this->assertSame([], $service->getFaceBoxes([], 'alice'));
+    }
+
+    /** A1: boxes are grouped by file, rounded to 4 decimals and sorted by x, then y. */
+    public function testBoxesGroupedByFileAndSorted(): void {
+        $db = $this->createRecognizeDb([
+            [5, 0.5, 0.1, 0.2, 0.3],
+            [9, 0.3, 0.3, 0.1, 0.1],
+            [5, 0.123456, 0.9, 0.111111, 0.222222],
+            [5, 0.5, 0.05, 0.2, 0.3],
+        ]);
+        $service = new FaceCountService($db, $this->createMock(LoggerInterface::class));
+
+        $boxes = $service->getFaceBoxes([5, 9, 11], 'alice');
+
+        ksort($boxes);
+        $this->assertSame([
+            5 => [
+                [0.1235, 0.9, 0.1111, 0.2222],
+                [0.5, 0.05, 0.2, 0.3],
+                [0.5, 0.1, 0.2, 0.3],
+            ],
+            9 => [
+                [0.3, 0.3, 0.1, 0.1],
+            ],
+        ], $boxes);
     }
 
     /** U5: 1200 ids are split into exactly 3 queries (500/500/200), results merged. */
     public function testChunksOf500AndMergesResults(): void {
         $ids = range(1, 1200);
-        $db = $this->createRecognizeDb([1 => 2, 500 => 1, 501 => 3, 1000 => 4, 1200 => 5]);
+        $db = $this->createRecognizeDb([
+            [1, 0.1, 0.1, 0.1, 0.1], [1, 0.2, 0.1, 0.1, 0.1],
+            [500, 0.1, 0.1, 0.1, 0.1],
+            [501, 0.1, 0.1, 0.1, 0.1],
+            [1200, 0.4, 0.4, 0.1, 0.1],
+        ]);
         $service = new FaceCountService($db, $this->createMock(LoggerInterface::class));
 
-        $counts = $service->getFaceCounts($ids, 'alice');
+        $boxes = $service->getFaceBoxes($ids, 'alice');
 
         $queries = $this->executedQueries();
         $this->assertCount(3, $queries);
@@ -38,7 +68,6 @@ class FaceCountServiceTest extends TestCase {
         $allIds = [];
         foreach ($queries as $q) {
             $this->assertSame('recognize_face_detections', $q['table']);
-            $this->assertSame(['file_id'], $q['groupBy']);
             $arrays = array_values(array_filter($q['params'], fn ($p) => $p[1] === IQueryBuilder::PARAM_INT_ARRAY));
             $this->assertCount(1, $arrays);
             $chunkSizes[] = count($arrays[0][0]);
@@ -47,16 +76,20 @@ class FaceCountServiceTest extends TestCase {
         $this->assertSame([500, 500, 200], $chunkSizes);
         $this->assertSame($ids, $allIds);
 
-        ksort($counts);
-        $this->assertSame([1 => 2, 500 => 1, 501 => 3, 1000 => 4, 1200 => 5], $counts);
+        ksort($boxes);
+        $this->assertSame([1 => 2, 500 => 1, 501 => 1, 1200 => 1], array_map('count', $boxes));
     }
 
     /** U6: the query filters on the given user and on file_id IN (...). */
     public function testQueryFiltersOnUser(): void {
-        $db = $this->createRecognizeDb([7 => 1]);
+        $db = $this->createRecognizeDb([
+            [7, 0.1, 0.2, 0.3, 0.4, 'alice'],
+            [7, 0.5, 0.5, 0.1, 0.1, 'bob'],
+            [8, 0.5, 0.5, 0.1, 0.1, 'bob'],
+        ]);
         $service = new FaceCountService($db, $this->createMock(LoggerInterface::class));
 
-        $this->assertSame([7 => 1], $service->getFaceCounts([7, 8], 'alice'));
+        $this->assertSame([7 => [[0.1, 0.2, 0.3, 0.4]]], $service->getFaceBoxes([7, 8], 'alice'));
 
         $queries = $this->executedQueries();
         $this->assertCount(1, $queries);
@@ -80,7 +113,7 @@ class FaceCountServiceTest extends TestCase {
 
         $service = new FaceCountService($db, $logger);
 
-        $this->assertSame([], $service->getFaceCounts(range(1, 1200), 'alice'));
+        $this->assertSame([], $service->getFaceBoxes(range(1, 1200), 'alice'));
         $this->assertCount(1, $this->executedQueries());
     }
 }

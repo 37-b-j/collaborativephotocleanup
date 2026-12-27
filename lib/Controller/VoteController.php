@@ -112,6 +112,10 @@ class VoteController extends Controller
         }
 
     }
+
+    /**
+     * @NoAdminRequired
+     */
     public function delete(): JSONResponse
     {
         $user = $this->userSession->getUser();
