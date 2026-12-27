@@ -120,6 +120,10 @@ main { flex: 1; min-height: 0; overflow-y: auto; }
   .mobile-page { flex: 1; min-width: 0; text-align: center; font-weight: 700; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mobile-menu-wrap { position: relative; flex-shrink: 0; }
   .mobile-menu-btn { width: 44px; height: 44px; border: none; background: transparent; color: #333; font-size: 1.5em; font-weight: 700; cursor: pointer; }
+  /* Nextcloud restyles buttons on :hover, :focus and :active; keep our own colors. */
+  .mobile-folder:is(:hover, :focus, :active, :focus-visible) { background: #f0f8ff !important; border-color: #b3d9f2 !important; color: #0082c9 !important; }
+  .mobile-menu-btn:is(:hover, :focus, :active, :focus-visible) { background: transparent !important; border-color: transparent !important; color: #333 !important; }
+  .mobile-folder:focus-visible, .mobile-menu-btn:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: 2px; }
   .mobile-menu-backdrop { position: fixed; inset: 0; z-index: 999; }
   .mobile-menu { position: absolute; right: 0; top: 44px; z-index: 1000; min-width: 170px; display: flex; flex-direction: column; background: #fff; border: 1px solid #ddd; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.18); overflow: hidden; }
   .mobile-menu-item { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #333; text-decoration: none; font-weight: 600; }

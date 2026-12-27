@@ -349,4 +349,28 @@ onBeforeUnmount(disarm)
 .sv-undo { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; background: rgba(50, 50, 50, 0.92); color: #fff; border-radius: 10px; font-size: 0.9em; }
 .sv-undo-static { position: static; flex-shrink: 0; margin-top: 4px; }
 .sv-undo button { min-height: 44px; padding: 0 14px; border: none; background: transparent; color: #90caf9; font-weight: 700; cursor: pointer; }
+/* Nextcloud restyles buttons on :hover, :focus and :active (light background, black border).
+   Keep our own colors in every state; otherwise the white star disappears after a tap
+   and grid cells lose their green/red border. */
+.sv-star:is(:hover, :focus, :active, :focus-visible) { background: rgba(0, 0, 0, 0.5) !important; border-color: transparent !important; color: #fff !important; }
+.sv-star.on:is(:hover, :focus, :active, :focus-visible) { color: #ffd54f !important; }
+.sv-grid-btn:is(:hover, :focus, :active, :focus-visible),
+.sv-grid-bar button:is(:hover, :focus, :active, :focus-visible) { background: #f5f5f5 !important; border-color: #ccc !important; color: #333 !important; }
+.sv-grid-bar .sv-done:is(:hover, :focus, :active, :focus-visible) { background: #0082c9 !important; border-color: #0082c9 !important; color: #fff !important; }
+.sv-thumb:is(:hover, :focus, :active, :focus-visible),
+.sv-cell:is(:hover, :focus, :active, :focus-visible) { background: #111 !important; border-color: transparent !important; }
+.sv-thumb.on:is(:hover, :focus, :active, :focus-visible),
+.sv-cell.on:is(:hover, :focus, :active, :focus-visible) { border-color: #2e7d32 !important; }
+.sv-thumb.off:is(:hover, :focus, :active, :focus-visible),
+.sv-cell.off:is(:hover, :focus, :active, :focus-visible) { border-color: #c62828 !important; }
+.sv-btn:is(:hover, :focus, :active, :focus-visible) { border-color: transparent !important; }
+.sv-later:is(:hover, :focus, :active, :focus-visible) { background: #eee !important; color: #333 !important; }
+.sv-main:is(:hover, :focus, :active, :focus-visible),
+.sv-keep:is(:hover, :focus, :active, :focus-visible) { background: #2e7d32 !important; color: #fff !important; }
+.sv-main.danger:is(:hover, :focus, :active, :focus-visible),
+.sv-delete:is(:hover, :focus, :active, :focus-visible) { background: #c62828 !important; color: #fff !important; }
+.sv-undo button:is(:hover, :focus, :active, :focus-visible) { background: transparent !important; border-color: transparent !important; color: #90caf9 !important; }
+/* Visible keyboard focus. */
+.sv-star:focus-visible, .sv-grid-btn:focus-visible, .sv-btn:focus-visible, .sv-grid-bar button:focus-visible, .sv-undo button:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: 2px; }
+.sv-thumb:focus-visible, .sv-cell:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: -2px; }
 </style>
