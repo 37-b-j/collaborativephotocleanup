@@ -5,19 +5,20 @@
 // Nextcloud global type declarations
 declare global {
   interface Window {
-    oc_csrf_token: string
     OC: {
       generateUrl: (url: string, params?: Record<string, string>) => string
       getRootPath: () => string
+      requestToken?: string
     }
   }
 }
 
 /**
- * Get the CSRF token from Nextcloud global context
+ * Get the request token (CSRF) from Nextcloud: OC.requestToken, else the
+ * data-requesttoken attribute of <head>.
  */
 export function getCSRFToken(): string {
-  return window.oc_csrf_token || ""
+  return window.OC?.requestToken || document.head?.dataset?.requesttoken || ""
 }
 
 /**

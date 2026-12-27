@@ -15,6 +15,8 @@ export interface PhotoScore {
   closed: number
   smile: number
   sharp: number
+  /** Sharpness of the whole image, measured even if the photo has faces. */
+  whole?: number
 }
 
 /** Either a score itself or an object carrying a score. */
@@ -56,7 +58,7 @@ export function photoScore(
   const smiles = list.filter((f) => f.smile !== null).map((f) => f.smile as number)
   const smile = mean(smiles)
   const sharp = count > 0 ? mean(list.map((f) => f.sharp)) : (wholeSharp || 0)
-  return { count, closed, smile, sharp }
+  return { count, closed, smile, sharp, whole: wholeSharp || 0 }
 }
 
 // Smile is compared in steps of 0.1 so that the comparison stays transitive.

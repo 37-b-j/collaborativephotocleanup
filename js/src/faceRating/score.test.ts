@@ -21,7 +21,7 @@ test('photoScore computes count, closed, mean smile and mean sharpness', () => {
 })
 
 test('photoScore without faces uses whole image sharpness', () => {
-  expect(photoScore([], 42, 0.5)).toEqual({ count: 0, closed: 0, smile: 0, sharp: 42 })
+  expect(photoScore([], 42, 0.5)).toEqual({ count: 0, closed: 0, smile: 0, sharp: 42, whole: 42 })
 })
 
 test('face without rating counts in count and sharp, not in closed and smile', () => {
@@ -30,7 +30,7 @@ test('face without rating counts in count and sharp, not in closed and smile', (
   expect(r.closed).toBe(1)
   expect(Math.abs(r.smile - 0.6) < 1e-9).toBe(true)
   expect(r.sharp).toBe(20)
-  expect(photoScore([face(null, null, 7)], 99, 0.5)).toEqual({ count: 1, closed: 0, smile: 0, sharp: 7 })
+  expect(photoScore([face(null, null, 7)], 99, 0.5)).toEqual({ count: 1, closed: 0, smile: 0, sharp: 7, whole: 99 })
 })
 
 test('blinkLimit works exactly at the limit (0.5 open, 0.51 closed)', () => {

@@ -3,7 +3,8 @@
 import type { FaceMeasure } from './score'
 
 /** Increase when the measurement changes, old entries become invalid. */
-export const MEASURE_VERSION = 1
+// 2: wholeSharp is also measured for photos with faces.
+export const MEASURE_VERSION = 2
 
 const DB_NAME = 'photocleanup-ratings'
 const STORE = 'ratings'

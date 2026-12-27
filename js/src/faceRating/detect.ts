@@ -170,7 +170,7 @@ function rateAt(landmarker: FaceLandmarker, source: HTMLCanvasElement, face: Rec
  * Rate one preview image at the given face boxes. Call sequentially.
  * options.landmarker: undefined loads the shared instance on first use,
  * null measures only sharpness and count.
- * Without boxes the sharpness of the whole image is used.
+ * The sharpness of the whole image is always measured (wholeSharp).
  */
 export async function rateImage(
   url: string,
@@ -191,7 +191,8 @@ export async function rateImage(
       if (landmarker && rect.w >= MIN_FACE_PX) rated = rateAt(landmarker, source, rect)
       faces.push({ blink: rated ? rated.blink : null, smile: rated ? rated.smile : null, sharp })
     }
-    const wholeSharp = faces.length === 0 ? wholeSharpness(source) : 0
+    // Always measured: the series ranking may compare whole images instead of faces.
+    const wholeSharp = wholeSharpness(source)
     return { faces, wholeSharp }
   } finally {
     // Release canvas memory early (important on phones).

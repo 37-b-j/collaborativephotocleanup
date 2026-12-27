@@ -62,8 +62,8 @@
     <div class="settings-section">
       <h3>Daten zurücksetzen</h3>
       <p>Setzt alle Bewertungen (Löschen/Behalten) zurück und startet die Aufräum-Ansicht neu. Die Bilder bleiben erhalten.</p>
-      <button class="reset-btn" @click="resetAll" :disabled="resetting">
-        {{ resetting ? 'Wird zurückgesetzt...' : 'Neustart (alle Bewertungen löschen)' }}
+      <button class="reset-btn" :class="{ armed: resetArmed }" @click="onResetClick" :disabled="resetting">
+        {{ resetting ? 'Wird zurückgesetzt...' : (resetArmed ? 'Wirklich ALLE Bewertungen löschen?' : 'Neustart (alle Bewertungen löschen)') }}
       </button>
       <p v-if="resetDone" class="success-msg">{{ resetDone }}</p>
       <p v-if="resetError" class="error-msg">{{ resetError }}</p>
@@ -77,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
 import { generateUrl, getCSRFToken } from '@/utils/helpers'
 import {
   BLINK_LIMIT, SHARP_TOLERANCE,
@@ -139,6 +139,33 @@ function increment() {
   }
 }
 
+// Two-tap confirmation: the first tap arms the button for 4 s, only the second tap deletes.
+const resetArmed = ref(false)
+let resetArmTimer: ReturnType<typeof setTimeout> | null = null
+
+function disarmReset() {
+  resetArmed.value = false
+  if (resetArmTimer) {
+    clearTimeout(resetArmTimer)
+    resetArmTimer = null
+  }
+}
+
+onUnmounted(disarmReset)
+
+function onResetClick() {
+  if (resetting.value) return
+  if (!resetArmed.value) {
+    resetDone.value = ''
+    resetError.value = ''
+    resetArmed.value = true
+    resetArmTimer = setTimeout(disarmReset, 4000)
+    return
+  }
+  disarmReset()
+  void resetAll()
+}
+
 async function resetAll() {
   resetting.value = true
   resetDone.value = ''
@@ -146,10 +173,6 @@ async function resetAll() {
   
   try {
     const csrfToken = getCSRFToken()
-    
-    localStorage.removeItem('swipe_votes_cleanup')
-    localStorage.removeItem('photocleanup_votes')
-    localStorage.removeItem('photocleanup_sync_queue')
     
     const resp = await fetch(generateUrl('api/v1/vote/delete-all'), {
       method: 'DELETE',
@@ -161,6 +184,10 @@ async function resetAll() {
     })
     
     if (resp.ok) {
+      // Clear local data only after the server confirmed the deletion.
+      localStorage.removeItem('swipe_votes_cleanup')
+      localStorage.removeItem('photocleanup_votes')
+      localStorage.removeItem('photocleanup_sync_queue')
       resetDone.value = 'Alle Bewertungen wurden zurückgesetzt. Gehe zurück zur Cleanup-Ansicht.'
     } else {
       const data = await resp.json()

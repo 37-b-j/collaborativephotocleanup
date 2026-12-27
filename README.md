@@ -12,7 +12,7 @@ Teams can collectively decide which photos to keep and which to delete.
 - 👥 Collaborative consensus tracking
 - 📦 **Quarantine** system — deleted photos are moved to a quarantine folder first
 - 🔍 **Duplicate & Similar Detection** using perceptual hashing (pHash)
-- ⭐ **Photo rating** — series are rated by sharpness, faces, open eyes and smile and split into "Gut", "Schlecht" and single photos. Rating runs in your browser; photos stay on your device and in Nextcloud.
+- ⭐ **Photo rating** — series are rated by sharpness, faces, open eyes and smile and reviewed series by series: the best photos get a star (keep), the rest is marked for deletion, then single photos follow. Rating runs in your browser; photos stay on your device and in Nextcloud.
 - 📊 Dashboard with voting statistics and consensus overview
 - 📱 **PWA** support — install on mobile and work offline
 - ⚙️ Configurable voting thresholds (±5 steps)

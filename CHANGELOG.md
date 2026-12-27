@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.2.0
+
+- **Series by series**: The cleanup view opens with the series screen. Each series shows the photos by rank with a star proposal (star = keep, no star = marked for deletion); one tap accepts the series. A series appears as soon as its photos are rated.
+- **Single photos**: After the series, photos without series follow with Delete, Later and Keep (swipe right keeps, left deletes). Skipped series and photos are offered again at the end.
+- **Undo**: For 6 seconds after each step, "Rückgängig" restores the previous votes on the server and locally.
+- **Server votes win**: On load the votes from `GET /api/v1/my-votes` replace local ones; local skips stay.
+- **Ranking**: Near-identical photos with fluctuating face counts are treated as equal (`phash` per image in the cluster API).
+- **Mobile**: Compact one-row header, app height uses `100dvh`, small bottom padding with safe area.
+- **Removed**: Sections overview ("Gut", "Schlecht"), card stack, cluster overview and bulk buttons.
+- **Fix**: The request token is read from `OC.requestToken` (fallback `data-requesttoken` on `<head>`), so removing votes no longer fails with 412.
+- **Fix**: "Neustart (gleicher Ordner)" asks for confirmation and removes only the votes of the selected folder's photos (at most 5 requests at a time); votes of other folders stay. The final statistics count only this folder. Stale responses after a folder change are ignored, and undo is cleared when a new flow starts.
+
 ## v1.1.0
 
 - **Rating in the browser**: Photos of a series are rated by sharpness, number of faces, open eyes and smile (MediaPipe Face Landmarker, only at the face positions found by Recognize). Photos stay on the device and in Nextcloud; results are cached in IndexedDB.
