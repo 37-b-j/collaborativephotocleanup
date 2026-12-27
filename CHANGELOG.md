@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.1
+
+- **Desktop layout** (from 769 px): the cleanup page uses the full width (up to 1800 px), no footer there. The header shows the folder button (shortened path, full path as tooltip) and the six pages in one row; the separate folder row is gone.
+- **Side panel** (from 900 px): the big photo fills the height on the left (preview 2048 px); a 340 px column on the right shows the reason, all thumbnails by rank as a scrollable 3-column grid with frame and a separate star button, a short key hint and the buttons. "Raster" still opens the large grid.
+- **Keyboard**: arrows = previous/next photo, Space or S = star, Enter = main button (confirmation still applies), F = full screen viewer, Esc = close the viewer or grid, Z = undo. Ignored while a text field has focus; a focused button is not triggered twice.
+- **Zoom viewer**: full screen viewer with zoom up to 8x (wheel, double click, pinch, buttons); zoom and section stay when switching photos.
+- **Fix**: grid cells no longer overlap from the second row on; each cell has its own zoom button.
+
 ## v1.2.0
 
 - **Series by series**: The cleanup view opens with the series screen. Each series shows the photos by rank with a star proposal (star = keep, no star = marked for deletion); one tap accepts the series. A series appears as soon as its photos are rated.

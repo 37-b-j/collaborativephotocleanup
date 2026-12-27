@@ -1,5 +1,5 @@
 <template>
-  <div class="series-view">
+  <div class="series-view" :class="{ 'grid-open': gridOpen }">
     <div v-if="error" class="sv-error" role="alert">{{ error }}</div>
 
     <template v-if="!gridOpen">
@@ -16,7 +16,7 @@
             v-if="current"
             :key="current.fileId"
             class="sv-photo-img"
-            :src="previewUrl(current.fileId, 1024, 1024)"
+            :src="previewUrl(current.fileId, wide ? 2048 : 1024, wide ? 2048 : 1024)"
             :alt="current.name"
             draggable="false"
           />
@@ -44,21 +44,31 @@
 
       <div v-if="!single" class="sv-strip" role="list">
         <button type="button" class="sv-grid-btn" aria-label="Raster öffnen" @click="gridOpen = true">Raster</button>
-        <button
-          v-for="(p, i) in photos"
-          :key="p.fileId"
-          type="button"
-          role="listitem"
-          class="sv-thumb"
-          :class="{ on: isStarred(p.fileId), off: !isStarred(p.fileId), current: i === index }"
-          :aria-label="'Platz ' + rankOf(p.fileId, i) + (isStarred(p.fileId) ? ', behalten' : ', wird gelöscht')"
-          @click="index = i"
-        >
-          <img :src="previewUrl(p.fileId, 128, 128)" :alt="p.name" draggable="false" />
-          <span class="sv-thumb-rank">{{ rankOf(p.fileId, i) }}</span>
-          <span v-if="isStarred(p.fileId)" class="sv-thumb-star">★</span>
-        </button>
+        <!-- Cell with two sibling buttons: show big, and (desktop only) toggle the star. -->
+        <div v-for="(p, i) in photos" :key="p.fileId" class="sv-tcell" role="listitem">
+          <button
+            type="button"
+            class="sv-thumb"
+            :class="{ on: isStarred(p.fileId), off: !isStarred(p.fileId), current: i === index }"
+            :aria-label="'Platz ' + rankOf(p.fileId, i) + (isStarred(p.fileId) ? ', behalten' : ', wird gelöscht')"
+            @click="index = i"
+          >
+            <img :src="previewUrl(p.fileId, wide ? 256 : 128, wide ? 256 : 128)" :alt="p.name" draggable="false" />
+            <span class="sv-thumb-rank">{{ rankOf(p.fileId, i) }}</span>
+            <span v-if="isStarred(p.fileId)" class="sv-thumb-star">★</span>
+          </button>
+          <button
+            type="button"
+            class="sv-tstar"
+            :class="{ on: isStarred(p.fileId) }"
+            :aria-pressed="isStarred(p.fileId) ? 'true' : 'false'"
+            :aria-label="'Platz ' + rankOf(p.fileId, i) + ', Stern umschalten'"
+            :disabled="blocked"
+            @click="toggle(p.fileId)"
+          >{{ isStarred(p.fileId) ? '★' : '☆' }}</button>
+        </div>
       </div>
+      <p class="sv-keys">Tasten: ← → Foto · Leertaste/S Stern · Enter übernehmen · F Großbild · Esc schließen · Z rückgängig</p>
     </template>
 
     <div v-else class="sv-grid-wrap">
@@ -142,8 +152,9 @@ import { previewUrl } from "@/utils/previewUrl"
 import PhotoZoom from "@/components/PhotoZoom.vue"
 import type { RankedPhoto, Stars } from "@/faceRating/series"
 import {
-  countStars, mainAction, swipeAllowed, proposedStars, allStars, toggleStar, CONFIRM_MS,
+  countStars, mainAction, swipeAllowed, proposedStars, allStars, toggleStar, keyAction, CONFIRM_MS,
 } from "@/faceRating/seriesUi"
+import type { KeyFocus } from "@/faceRating/seriesUi"
 
 const props = withDefaults(defineProps<{
   photos: Array<{ fileId: number; name: string }>
@@ -200,15 +211,44 @@ function isTap(e: PointerEvent): boolean {
     && Date.now() - startTime < TAP_MAX_MS
 }
 
-function onKeyF(e: KeyboardEvent) {
-  if (zoomOpen.value || e.ctrlKey || e.metaKey || e.altKey) return
-  if (e.key !== "f" && e.key !== "F") return
-  const t = e.target as HTMLElement | null
-  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return
-  if (!current.value) return
-  e.preventDefault()
-  openZoom(index.value)
+function focusKind(t: EventTarget | null): KeyFocus {
+  const el = t as HTMLElement | null
+  if (!el || !el.tagName) return "none"
+  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable) return "input"
+  if (el.tagName === "BUTTON" || el.tagName === "A" || el.getAttribute("role") === "button") return "button"
+  return "none"
 }
+
+// Keyboard control; the decision is the pure function keyAction (seriesUi.ts).
+function onKey(e: KeyboardEvent) {
+  const a = keyAction(e.key, {
+    focus: focusKind(e.target),
+    mod: e.ctrlKey || e.metaKey || e.altKey,
+    zoomOpen: zoomOpen.value,
+    gridOpen: gridOpen.value,
+    busy: blocked.value,
+    single: props.single,
+    count: props.photos.length,
+    canUndo: !!props.undoText,
+  })
+  if (!a) return
+  e.preventDefault()
+  const n = props.photos.length
+  switch (a) {
+    case "prev": index.value = Math.max(0, index.value - 1); break
+    case "next": index.value = Math.min(n - 1, index.value + 1); break
+    case "star": if (current.value) toggle(current.value.fileId); break
+    case "main": onMain(); break
+    case "zoom": openZoom(index.value); break
+    case "closeGrid": gridOpen.value = false; break
+    case "undo": emit("undo"); break
+  }
+}
+
+// Desktop layout: bigger previews from 900 px width.
+const wideQuery = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(min-width: 900px)") : null
+const wide = ref(!!wideQuery?.matches)
+function onWide() { wide.value = !!wideQuery?.matches }
 
 const ids = computed(() => props.photos.map((p) => p.fileId))
 const current = computed(() => props.photos[index.value] ?? props.photos[0] ?? null)
@@ -362,10 +402,14 @@ watch(() => props.busy, (b) => { if (!b) locked.value = false })
 watch(() => props.error, (msg) => { if (msg) locked.value = false })
 watch(() => props.photos.length, (n) => { if (index.value >= n) index.value = 0 })
 
-onMounted(() => window.addEventListener("keydown", onKeyF))
+onMounted(() => {
+  window.addEventListener("keydown", onKey)
+  wideQuery?.addEventListener?.("change", onWide)
+})
 onBeforeUnmount(() => {
   disarm()
-  window.removeEventListener("keydown", onKeyF)
+  window.removeEventListener("keydown", onKey)
+  wideQuery?.removeEventListener?.("change", onWide)
 })
 </script>
 
@@ -441,6 +485,31 @@ onBeforeUnmount(() => {
 .sv-main.danger:is(:hover, :focus, :active, :focus-visible),
 .sv-delete:is(:hover, :focus, :active, :focus-visible) { background: #c62828 !important; color: #fff !important; }
 .sv-undo button:is(:hover, :focus, :active, :focus-visible) { background: transparent !important; border-color: transparent !important; color: #90caf9 !important; }
+/* Strip cells: on phones the cell is just the 60 px thumb, the separate star button is hidden. */
+.sv-tcell { position: relative; flex-shrink: 0; }
+.sv-tstar, .sv-keys { display: none; }
+/* Desktop from 900 px: big photo left over the full height, 340 px side panel right. */
+@media (min-width: 900px) {
+  .series-view:not(.grid-open) { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; column-gap: 12px; }
+  .series-view:not(.grid-open) > * { grid-column: 2; min-width: 0; }
+  .series-view:not(.grid-open) > .sv-photo { grid-column: 1; grid-row: 1 / 7; min-height: 0; }
+  .series-view:not(.grid-open) > .sv-error { grid-row: 1; }
+  .series-view:not(.grid-open) > .sv-reason { grid-row: 2; white-space: normal; padding-top: 6px; }
+  .series-view:not(.grid-open) > .sv-warning { grid-row: 3; white-space: normal; }
+  .series-view:not(.grid-open) > .sv-strip { grid-row: 4; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 6px; overflow-x: hidden; overflow-y: auto; }
+  .series-view:not(.grid-open) > .sv-keys { grid-row: 5; display: block; margin: 4px 0 0; font-size: 0.75em; color: #888; line-height: 1.3; }
+  .series-view:not(.grid-open) > .sv-actions { grid-row: 6; }
+  .sv-strip .sv-grid-btn { grid-column: 1 / -1; height: 40px; }
+  .sv-tcell { height: 0; padding-top: 100%; }
+  .sv-tcell .sv-thumb { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; }
+  .sv-tcell .sv-thumb-star { display: none; }
+  .sv-tstar { position: absolute; top: 3px; right: 3px; z-index: 1; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-height: 0; margin: 0; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+  .sv-tstar.on { color: #ffd54f; }
+  .sv-tstar:disabled { opacity: 0.5; cursor: default; }
+  .sv-tstar:is(:hover, :focus, :active, :focus-visible) { background: rgba(0, 0, 0, 0.55) !important; border-color: transparent !important; color: #fff !important; }
+  .sv-tstar.on:is(:hover, :focus, :active, :focus-visible) { color: #ffd54f !important; }
+  .sv-tstar:focus-visible { outline: 2px solid #fff !important; outline-offset: 1px; }
+}
 /* Visible keyboard focus. */
 .sv-star:focus-visible, .sv-grid-btn:focus-visible, .sv-btn:focus-visible, .sv-grid-bar button:focus-visible, .sv-undo button:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: 2px; }
 .sv-thumb:focus-visible, .sv-cell-toggle:focus-visible { outline: 2px solid #0082c9 !important; outline-offset: -2px; }
