@@ -21,6 +21,13 @@ test('fitted image cannot be moved', () => {
   expect(panBy(FITTED, 300, -200, base, view)).toEqual({ scale: 1, x: 0, y: 0 })
 })
 
+test('clampState keeps the position while the size is unknown (0)', () => {
+  const st = { scale: 3, x: 100, y: -80 }
+  expect(clampState(st, { w: 0, h: 0 }, view)).toEqual(st)
+  expect(clampState(st, base, { w: 0, h: 0 })).toEqual(st)
+  expect(clampState({ scale: 20, x: 100, y: -80 }, { w: 0, h: 0 }, view)).toEqual({ scale: 8, x: 100, y: -80 })
+})
+
 test('zoomed image stays inside the viewport', () => {
   const st = panBy({ scale: 2, x: 0, y: 0 }, 5000, 5000, base, view)
   // 2000 x 1000 displayed: max offset 500 / 100

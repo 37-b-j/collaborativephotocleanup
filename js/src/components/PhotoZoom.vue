@@ -108,7 +108,7 @@ function measure() {
   const el = stage.value
   if (!el) return
   view.value = { w: el.clientWidth, h: el.clientHeight }
-  state.value = clampState(state.value, base.value, view.value)
+  if (base.value.w > 0 && view.value.w > 0) state.value = clampState(state.value, base.value, view.value)
 }
 
 function onImgLoad(e: Event) {
@@ -149,7 +149,11 @@ function loadPhoto() {
 // Zoom and position are kept when switching photos (compare the same face).
 watch(() => photo.value?.fileId, loadPhoto)
 watch(() => state.value.scale, (s) => { if (s > 2) upgrade(4096) })
-watch(base, () => { state.value = clampState(state.value, base.value, view.value) })
+// Clamp only with known sizes: while loading, natural is 0/0 and base 0/0 (would reset x/y).
+// After a photo with another aspect ratio has loaded, base changes and this clamps once.
+watch(base, () => {
+  if (base.value.w > 0 && view.value.w > 0) state.value = clampState(state.value, base.value, view.value)
+})
 
 function center(clientX: number, clientY: number) {
   const r = stage.value!.getBoundingClientRect()

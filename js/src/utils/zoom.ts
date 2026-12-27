@@ -33,6 +33,8 @@ function clampAxis(offset: number, size: number, viewSize: number): number {
 /** Keep the scale in range and the image inside the viewport (it can never vanish). */
 export function clampState(st: ZoomState, base: Size, view: Size): ZoomState {
   const scale = clampScale(st.scale)
+  // Unknown size (photo still loading, viewport not measured): keep the offset.
+  if (base.w <= 0 || base.h <= 0 || view.w <= 0 || view.h <= 0) return { scale, x: st.x, y: st.y }
   return {
     scale,
     x: clampAxis(st.x, base.w * scale, view.w),
