@@ -9,6 +9,8 @@
 - **Ranking**: Near-identical photos with fluctuating face counts are treated as equal (`phash` per image in the cluster API).
 - **Mobile**: Compact one-row header, app height uses `100dvh`, small bottom padding with safe area.
 - **Removed**: Sections overview ("Gut", "Schlecht"), card stack, cluster overview and bulk buttons.
+- **Fix**: The request token is read from `OC.requestToken` (fallback `data-requesttoken` on `<head>`), so removing votes no longer fails with 412.
+- **Fix**: "Neustart (gleicher Ordner)" asks for confirmation and removes only the votes of the selected folder's photos (at most 5 requests at a time); votes of other folders stay. The final statistics count only this folder. Stale responses after a folder change are ignored, and undo is cleared when a new flow starts.
 
 ## v1.1.0
 

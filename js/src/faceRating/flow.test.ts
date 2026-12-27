@@ -1,6 +1,7 @@
 import { test, expect } from 'vitest'
 import {
   buildQueue, counterText, mergeVotes, chunks, splitStars, snapshotVotes, undoPlan, applySnapshot, ratedCount,
+  folderPhotoIds, resetIds, folderStats, runLimited,
 } from './flow'
 
 const series = [
@@ -55,6 +56,36 @@ test('undo restores 1, 0, -1 and no vote', () => {
   expect(undoPlan(prev)).toEqual({ keep: [1], del: [2], remove: [3, 4] })
   const now = { 1: 0, 2: 1, 3: 1, 4: 0, 9: 1 }
   expect(applySnapshot(now, prev)).toEqual({ 1: 1, 2: 0, 3: -1, 9: 1 })
+})
+
+test('folder photo ids: photos plus cluster images, no duplicates', () => {
+  expect(folderPhotoIds([{ fileId: 1 }, { fileId: 7 }], series).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7])
+})
+
+test('reset ids: only folder photos with vote 0 or 1, never votes of other photos', () => {
+  const votes = { 1: 1, 2: 0, 3: -1, 100: 1, 101: 0, 102: -1 }
+  const ids = resetIds([1, 2, 3, 4, 2], votes)
+  expect(ids.sort((a, b) => a - b)).toEqual([1, 2])
+  for (const foreign of [100, 101, 102]) expect(ids).not.toContain(foreign)
+  expect(resetIds([], votes)).toEqual([])
+})
+
+test('stats count only photos of the folder', () => {
+  expect(folderStats([1, 2, 3, 4], { 1: 1, 2: 0, 3: -1, 100: 1, 101: 0, 102: -1 })).toEqual({ keep: 1, delete: 1, skip: 1 })
+})
+
+test('runLimited: at most 5 at a time, returns only successes', async () => {
+  let running = 0
+  let peak = 0
+  const ok = await runLimited([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 5, async (id) => {
+    running++
+    peak = Math.max(peak, running)
+    await new Promise((r) => setTimeout(r, 1))
+    running--
+    if (id % 4 === 0) throw new Error('fail')
+  })
+  expect(peak).toBe(5)
+  expect(ok.sort((a, b) => a - b)).toEqual([1, 2, 3, 5, 6, 7, 9, 10, 11])
 })
 
 test('rated count', () => {

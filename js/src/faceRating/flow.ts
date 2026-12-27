@@ -98,6 +98,50 @@ export function applySnapshot(votes: Votes, prev: Votes): Votes {
   return out
 }
 
+/** All photo ids of a folder: photos plus the images of its clusters, without duplicates. */
+export function folderPhotoIds(photos: Array<{ fileId: number }>, series: FlowSeries[]): number[] {
+  const ids = new Set<number>()
+  for (const p of photos) ids.add(p.fileId)
+  for (const s of series) for (const img of s.images) ids.add(img.fileId)
+  return [...ids]
+}
+
+/** Reset of one folder: only its photos with vote 0 or 1 go to the server; votes of other photos are never included. */
+export function resetIds(folderIds: number[], votes: Votes): number[] {
+  const out = new Set<number>()
+  for (const id of folderIds) {
+    const v = votes[id]
+    if (v === 0 || v === 1) out.add(id)
+  }
+  return [...out]
+}
+
+/** Keep, delete and skip counts for the photos of one folder only. */
+export function folderStats(folderIds: number[], votes: Votes): { keep: number; delete: number; skip: number } {
+  let keep = 0, del = 0, skip = 0
+  for (const id of new Set(folderIds)) {
+    const v = votes[id]
+    if (v === 1) keep++
+    else if (v === 0) del++
+    else if (v === -1) skip++
+  }
+  return { keep, delete: del, skip }
+}
+
+/** Run fn for every item with at most `limit` calls at the same time; returns the items that succeeded. */
+export async function runLimited<T>(items: T[], limit: number, fn: (item: T) => Promise<unknown>): Promise<T[]> {
+  const ok: T[] = []
+  let next = 0
+  async function worker() {
+    while (next < items.length) {
+      const item = items[next++]
+      try { await fn(item); ok.push(item) } catch (e) { /* counted as failed */ }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return ok
+}
+
 /** Number of photos of a series that have an entry in scores. */
 export function ratedCount(images: Array<{ fileId: number }>, scores: Map<number, unknown>): number {
   return images.filter((img) => scores.has(img.fileId)).length

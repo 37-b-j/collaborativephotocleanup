@@ -40,7 +40,10 @@
         <span>{{ undo.text }}</span>
         <button type="button" @click="doUndo">Rückgängig</button>
       </div>
-      <button class="reset-btn" style="margin-top:12px" @click="resetAll">Neustart (gleicher Ordner)</button>
+      <p v-if="resetError" class="rating-warning">{{ resetError }}</p>
+      <button class="reset-btn" style="margin-top:12px" :disabled="resetBusy" @click="resetAll">
+        {{ resetConfirm ? "Wirklich " + resetCount + " Stimmen zurücksetzen?" : "Neustart (gleicher Ordner)" }}
+      </button>
     </div>
 
     <SeriesView
@@ -79,6 +82,7 @@ import { getSharpTolerance } from "@/faceRating/settings"
 import { rankSeries, initialStars, type RankedPhoto, type Stars, type Votes } from "@/faceRating/series"
 import {
   buildQueue, counterText, mergeVotes, chunks, splitStars, snapshotVotes, undoPlan, applySnapshot, ratedCount,
+  folderPhotoIds, resetIds, folderStats, runLimited,
   type QueueItem,
 } from "@/faceRating/flow"
 import type { PhotoScore } from "@/faceRating/score"
@@ -145,15 +149,15 @@ const waiting = computed(() => {
   return c ? { done: ratedCount(c.images, scores), total: c.images.length } : { done: 0, total: 0 }
 })
 
-const stats = computed(() => {
-  let keep = 0, del = 0, skip = 0
-  for (const v of Object.values(votes.value)) {
-    if (v === 1) keep++
-    else if (v === 0) del++
-    else if (v === -1) skip++
-  }
-  return { keep, delete: del, skip }
-})
+// Photos of the selected folder; votes holds the votes of all folders.
+const folderIds = computed(() => folderPhotoIds(photos.value, clusters.value))
+const stats = computed(() => folderStats(folderIds.value, votes.value))
+const resetCount = computed(() => resetIds(folderIds.value, votes.value).length)
+const resetConfirm = ref(false)
+const resetBusy = ref(false)
+const resetError = ref("")
+let resetTimer: ReturnType<typeof setTimeout> | null = null
+let loadSeq = 0
 
 const scanPercent = computed(() => {
   if (!scanBanner.value || scanBanner.value.totalImages === 0) return 0
@@ -171,8 +175,7 @@ function headers(json = false): Record<string, string> {
 
 // ---- Loading ----
 
-async function loadVotes() {
-  const local = loadFromStorage()
+async function loadVotes(seq: number) {
   let server: Array<{ fileId: number; vote: number }> | null = null
   try {
     const resp = await fetch(generateUrl("api/v1/my-votes"), { headers: headers() })
@@ -181,29 +184,33 @@ async function loadVotes() {
       if (Array.isArray(data.votes)) server = data.votes
     }
   } catch (e) { console.warn("[CleanupView] my-votes failed, using local votes", e) }
-  votes.value = mergeVotes(local, server)
+  if (seq !== loadSeq) return
+  votes.value = mergeVotes(loadFromStorage(), server)
   saveToStorage()
 }
 
-async function loadPhotos() {
+async function loadPhotos(seq: number) {
   const params = new URLSearchParams({ folder: folderStore.selectedFolder!, subfolders: String(folderStore.includeSubfolders) })
   const resp = await fetch(generateUrl("api/v1/photos") + "?" + params.toString(), { headers: headers() })
+  if (seq !== loadSeq) return
   if (!resp.ok) throw new Error("HTTP " + resp.status)
   const data = await resp.json()
+  if (seq !== loadSeq) return
   if (data.error) throw new Error(data.error)
   photos.value = (data.photos || []).map((img: any) => ({
     fileId: Number(img.fileId || img.id), name: img.name || "Bild", size: img.size || 0, path: img.path || "",
   }))
 }
 
-async function loadClusters() {
+async function loadClusters(seq: number = loadSeq) {
   try {
     const threshold = localStorage.getItem("photocleanup_cluster_threshold")
     const params: Record<string, string> = { folder: folderStore.selectedFolder! }
     if (threshold) params.threshold = threshold
     const resp = await fetch(generateUrl("api/v1/similar-clusters") + "?" + new URLSearchParams(params).toString(), { headers: headers() })
-    if (!resp.ok) return
+    if (!resp.ok || seq !== loadSeq) return
     const data = await resp.json()
+    if (seq !== loadSeq) return
     clusters.value = Array.isArray(data.clusters) ? data.clusters : []
     if (data.needsScan) {
       if (!scanDismissed) scanBanner.value = {
@@ -229,9 +236,11 @@ async function checkScanProgress() {
     if (!resp.ok) return
     const data = await resp.json()
     if (data.ready) {
+      const seq = loadSeq
       stopScanPolling()
       scanBanner.value = null
-      await loadClusters()
+      await loadClusters(seq)
+      if (seq !== loadSeq) return
       startFlow()
       return
     }
@@ -246,8 +255,11 @@ function stopScanPolling() { if (scanPollInterval) { clearInterval(scanPollInter
 
 async function loadAll() {
   if (!folderStore.selectedFolder) return
+  const seq = ++loadSeq
   abortRating()
   clearUndo()
+  clearResetConfirm()
+  resetError.value = ""
   stopScanPolling()
   scanDismissed = false
   loading.value = true
@@ -255,13 +267,17 @@ async function loadAll() {
   photos.value = []
   clusters.value = []
   try {
-    await loadVotes()
-    await loadPhotos()
-    await loadClusters()
+    await loadVotes(seq)
+    if (seq !== loadSeq) return
+    await loadPhotos(seq)
+    if (seq !== loadSeq) return
+    await loadClusters(seq)
+    if (seq !== loadSeq) return
   } catch (e: any) {
+    if (seq !== loadSeq) return
     error.value = e?.message || "Fehler"
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
   if (!error.value) startFlow()
 }
@@ -270,6 +286,7 @@ async function loadAll() {
 
 function startFlow() {
   abortRating()
+  clearUndo()
   prepared.value = new Map()
   scores = new Map()
   ratingWarning.value = ""
@@ -491,14 +508,43 @@ async function doUndo() {
   busy.value = false
 }
 
+const RESET_CONFIRM_MS = 4000
+const RESET_PARALLEL = 5
+
+function clearResetConfirm() {
+  if (resetTimer) { clearTimeout(resetTimer); resetTimer = null }
+  resetConfirm.value = false
+}
+
+// Restart of the selected folder: first tap asks, second tap removes only the votes of this folder's photos.
 async function resetAll() {
-  const ids = new Set<number>(Object.keys(votes.value).map(Number))
-  for (const p of photos.value) ids.add(p.fileId)
-  await Promise.all([...ids].map((id) => removeVote(id).catch(() => {})))
-  votes.value = {}
+  if (resetBusy.value) return
+  if (!resetConfirm.value) {
+    resetConfirm.value = true
+    resetTimer = setTimeout(() => { resetConfirm.value = false; resetTimer = null }, RESET_CONFIRM_MS)
+    return
+  }
+  clearResetConfirm()
+  resetBusy.value = true
+  resetError.value = ""
+  const ids = folderIds.value
+  const serverIds = resetIds(ids, votes.value)
+  const ok = new Set(await runLimited(serverIds, RESET_PARALLEL, removeVote))
+  const failed = serverIds.length - ok.size
+  const serverSet = new Set(serverIds)
+  const next = { ...votes.value }
+  for (const id of ids) {
+    // Server votes only when the call succeeded; local-only votes (-1) always.
+    if (!serverSet.has(id) || ok.has(id)) delete next[id]
+  }
+  votes.value = next
   saveToStorage()
+  resetBusy.value = false
+  if (failed > 0) {
+    resetError.value = "Zurücksetzen hat nicht ganz geklappt, bitte noch einmal versuchen."
+    return
+  }
   folderStore.triggerRefresh()
-  loadAll()
 }
 
 // ---- Lifecycle ----
@@ -520,6 +566,8 @@ onUnmounted(() => {
   stopScanPolling()
   abortRating()
   clearUndo()
+  clearResetConfirm()
+  loadSeq++
 })
 </script>
 
