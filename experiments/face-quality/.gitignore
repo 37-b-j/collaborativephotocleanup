@@ -1,0 +1,3 @@
+# The root .gitignore excludes vendor/ (Composer). This experiment checks in
+# its browser dependencies, so re-include them here.
+!vendor/
