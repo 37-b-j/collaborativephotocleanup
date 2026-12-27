@@ -118,18 +118,17 @@
             <div class="main-card" :class="cardSwipeClass" ref="mainCardRef"
               @click="openClusterOverview"
               @pointerdown="onCardPointerDown" @pointermove="onCardPointerMove"
-              @pointerup="onCardPointerUp" @pointercancel="onCardPointerUp">
+              @pointerup="onCardPointerUp" @pointercancel="onCardPointerCancel">
               <img :src="previewUrl(currentCluster.favorite.fileId, 512, 512)"
                 :alt="currentCluster.favorite.name" draggable="false" />
               <div class="main-card-overlay">
-                <div class="main-card-label">Favorit</div>
+                <div class="main-card-label">{{ favoriteIds(currentCluster).length > 1 ? 'Favorit (1 von ' + favoriteIds(currentCluster).length + ')' : 'Favorit' }}</div>
                 <div v-if="currentCluster.favorite.faces && currentCluster.favorite.faces > 0" class="main-card-faces">
                   {{ currentCluster.favorite.faces }} Gesicht{{ currentCluster.favorite.faces !== 1 ? 'er' : '' }}
                 </div>
               </div>
               <div :class="['vote-indicator', 'keep', { show: cardSwipeDir === 'right' }]">BEHALTEN</div>
               <div :class="['vote-indicator', 'delete', { show: cardSwipeDir === 'left' }]">LÖSCHEN</div>
-              <div :class="['vote-indicator', 'skip', { show: cardSwipeDir === 'up' }]">ÜBERSPRINGEN</div>
             </div>
           </div>
         </div>
@@ -138,7 +137,7 @@
           <button class="action-btn action-overview" @click="openClusterOverview">Übersicht</button>
           <button class="action-btn action-delete" @click="voteClusterDeleteAll" :disabled="clusterAnimating">Alle löschen</button>
           <button class="action-btn action-keep" @click="voteClusterKeepFavorite" :disabled="clusterAnimating">
-            Nur Favorit behalten
+            {{ favoriteIds(currentCluster).length > 1 ? 'Nur ' + favoriteIds(currentCluster).length + ' Favoriten behalten' : 'Nur Favorit behalten' }}
           </button>
         </div>
         <div v-if="clusterAnimating" class="cluster-progress">{{ clusterVoteProgress }}</div>
@@ -178,12 +177,11 @@
         </div>
         <div class="swipe-content" ref="swipeArea"
           @pointerdown="onPointerDown" @pointermove="onPointerMove"
-          @pointerup="onPointerUp" @pointercancel="onPointerUp">
+          @pointerup="onPointerUp" @pointercancel="onPointerCancel">
           <div :class="['image-card', swipeClass]" ref="imageCard" style="cursor:pointer">
             <img :src="currentImage!.url" :alt="currentImage!.name" draggable="false" @dragstart.prevent @error="onImageError" />
             <div :class="['vote-indicator', 'keep', { show: swipeDir === 'right' }]">BEHALTEN</div>
             <div :class="['vote-indicator', 'delete', { show: swipeDir === 'left' }]">LÖSCHEN</div>
-            <div :class="['vote-indicator', 'skip', { show: swipeDir === 'up' }]">ÜBERSPRINGEN</div>
           </div>
         </div>
         <div class="image-info">
@@ -227,7 +225,7 @@ const folderStore = useFolderStore()
 
 interface SwipeImage { id: number; name: string; url: string; size: number; path: string; _origUrl?: string }
 interface ClusterImage { fileId: number; name: string; size: number; mimeType: string; path: string; faces?: number; _origUrl?: string }
-interface Cluster { id: number; images: ClusterImage[]; count: number; favorite: ClusterImage; totalFaces: number }
+interface Cluster { id: number; images: ClusterImage[]; count: number; favorite: ClusterImage; favorites?: number[]; totalFaces: number }
 
 type ViewMode = 'swipe' | 'cluster-card' | 'overview'
 
@@ -326,6 +324,9 @@ function formatSize(b: number): string {
 function onImageError(e: Event) {
   const img = e.target as HTMLImageElement
   img.src = previewUrl(currentImage.value?.id as number, 512, 512)
+}
+function favoriteIds(c: Cluster): number[] {
+  return c.favorites?.length ? c.favorites : [c.favorite.fileId]
 }
 function getDeckImages(): ClusterImage[] {
   if (!currentCluster.value) return []
@@ -620,10 +621,9 @@ function onPointerMove(e: PointerEvent) {
   if (absDx < 5 && absDy < 5) return
   let dir = ""
   if (absDx > absDy && absDx > 30) dir = dx > 0 ? "right" : "left"
-  else if (absDy > absDx && absDy > 30) dir = "up"
   swipeDir.value = dir
   const rot = dx * 0.05
-  imageCard.value.style.transform = "translate(" + dx + "px, " + dy + "px) rotate(" + rot + "deg)"
+  imageCard.value.style.transform = "translate(" + dx + "px, 0) rotate(" + rot + "deg)"
   imageCard.value.style.opacity = String(Math.max(0.3, 1 - absDx / 400))
 }
 
@@ -640,10 +640,19 @@ function onPointerUp(e: PointerEvent) {
     imageCard.value.style.opacity = "1"
   }
   if (absDx > 80 && absDx > absDy) vote(dx > 0 ? "keep" : "delete")
-  else if (absDy > 80 && absDy > absDx) vote("skip")
   else if (absDx < 10 && absDy < 10 && currentImage.value) {
     // Tap detected - open detail viewer
     openSwipeDetail(currentImage.value, currentIndex.value)
+  }
+  swipeDir.value = ""
+}
+
+function onPointerCancel() {
+  swiping.value = false
+  if (imageCard.value) {
+    imageCard.value.style.transition = "all 0.3s ease"
+    imageCard.value.style.transform = ""
+    imageCard.value.style.opacity = "1"
   }
   swipeDir.value = ""
 }
@@ -696,7 +705,7 @@ function advanceToNextCluster() {
 function openClusterOverview() {
   abortOrigFetch()
   if (currentCluster.value) {
-    localFavorites.value = new Set([currentCluster.value.favorite.fileId])
+    localFavorites.value = new Set(favoriteIds(currentCluster.value))
   }
   viewMode.value = 'overview'
   detailImage.value = null
@@ -717,14 +726,10 @@ function onCardPointerMove(e: PointerEvent) {
   const absDx = Math.abs(dx)
   const absDy = Math.abs(dy)
   if (absDx < 5 && absDy < 5) return
-  if (absDx > absDy) {
-    cardSwipeDir.value = dx > 0 ? "right" : "left"
-  } else {
-    cardSwipeDir.value = dy > 0 ? "down" : "up"
-  }
+  cardSwipeDir.value = absDx > absDy ? (dx > 0 ? "right" : "left") : ""
   const rot = dx * 0.05
-  mainCardRef.value.style.transform = "translate(" + dx + "px, " + dy + "px) rotate(" + rot + "deg)"
-  mainCardRef.value.style.opacity = String(Math.max(0.3, 1 - Math.max(absDx, absDy) / 400))
+  mainCardRef.value.style.transform = "translate(" + dx + "px, 0) rotate(" + rot + "deg)"
+  mainCardRef.value.style.opacity = String(Math.max(0.3, 1 - absDx / 400))
 }
 
 function onCardPointerUp(e: PointerEvent) {
@@ -737,11 +742,19 @@ function onCardPointerUp(e: PointerEvent) {
   mainCardRef.value.style.transition = "all 0.3s ease"
   mainCardRef.value.style.transform = ""
   mainCardRef.value.style.opacity = "1"
-  if (absDy > absDx && dy < -80) {
-    skipCluster()
-  } else if (absDx > 80) {
+  if (absDx > 80 && absDx > absDy) {
     if (dx > 0) voteClusterKeepFavorite()
     else voteClusterDeleteAll()
+  }
+  cardSwipeDir.value = ""
+}
+
+function onCardPointerCancel() {
+  cardSwiping.value = false
+  if (mainCardRef.value) {
+    mainCardRef.value.style.transition = "all 0.3s ease"
+    mainCardRef.value.style.transform = ""
+    mainCardRef.value.style.opacity = "1"
   }
   cardSwipeDir.value = ""
 }
@@ -901,15 +914,18 @@ async function voteClusterKeepFavorite() {
   if (clusterAnimating.value || !currentCluster.value) return
   clusterAnimating.value = true
   const cluster = currentCluster.value
-  const fav = cluster.favorite
-  const others = cluster.images.filter((i: ClusterImage) => i.fileId !== fav.fileId)
-  clusterVoteProgress.value = "Behalte Favorit, markiere " + others.length + " Bilder..."
-  if (fav) {
-    votes.value[fav.fileId] = 1
+  const favIds = favoriteIds(cluster)
+  const kept = cluster.images.filter((i: ClusterImage) => favIds.includes(i.fileId))
+  const others = cluster.images.filter((i: ClusterImage) => !favIds.includes(i.fileId))
+  clusterVoteProgress.value = "Behalte " + kept.length + " Favorit(en), markiere " + others.length + " Bilder..."
+  for (let k = 0; k < kept.length; k++) {
+    const keptImg = kept[k]
+    votes.value[keptImg.fileId] = 1
     fetch(generateUrl("api/v1/vote"), {
       method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", "requesttoken": getCSRFToken() },
-      body: JSON.stringify({ fileId: fav.fileId, vote: 1 }),
+      body: JSON.stringify({ fileId: keptImg.fileId, vote: 1 }),
     }).catch(() => {})
+    if (k % 3 === 2) await new Promise((r) => setTimeout(r, 50))
   }
   for (let i = 0; i < others.length; i++) {
     const img = others[i]
@@ -922,7 +938,7 @@ async function voteClusterKeepFavorite() {
     if (i % 3 === 2) await new Promise((r) => setTimeout(r, 50))
   }
   saveToStorage()
-  clusterVoteProgress.value = "Fertig! " + (1 + others.length) + " Bilder bewertet."
+  clusterVoteProgress.value = "Fertig! " + cluster.images.length + " Bilder bewertet."
   setTimeout(() => {
     clusterAnimating.value = false
     clusterVoteProgress.value = ""
@@ -1080,7 +1096,6 @@ onUnmounted(() => {
 .vote-indicator { position: absolute; top: 20px; padding: 6px 16px; border-radius: 8px; font-weight: 800; font-size: 1.1em; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .vote-indicator.keep { right: 20px; background: rgba(76,175,80,0.9); color: #fff; }
 .vote-indicator.delete { left: 20px; background: rgba(244,67,54,0.9); color: #fff; }
-.vote-indicator.skip { left: 50%; transform: translateX(-50%); top: auto; bottom: 60px; background: rgba(255,152,0,0.9); color: #fff; }
 .vote-indicator.show { opacity: 1; }
 .image-info { text-align: center; flex-shrink: 0; }
 .image-info .name { font-weight: 600; font-size: 0.9em; color: #333; word-break: break-all; }
@@ -1104,7 +1119,7 @@ onUnmounted(() => {
 .deck-card-1 { transform: rotate(-3deg) translateY(6px); }
 .deck-card-2 { transform: rotate(0deg) translateY(12px); }
 .deck-card-3 { transform: rotate(3deg) translateY(18px); }
-.main-card { position: relative; width: 100%; max-width: 400px; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.2); background: #111; cursor: pointer; z-index: 20; display: flex; align-items: center; justify-content: center; }
+.main-card { position: relative; width: 100%; max-width: 400px; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.2); background: #111; cursor: pointer; touch-action: pan-y; z-index: 20; display: flex; align-items: center; justify-content: center; }
 .main-card img { width: 100%; display: block; object-fit: contain; user-select: none; }
 .main-card-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 40px 12px 12px; background: linear-gradient(transparent, rgba(0,0,0,0.7)); display: flex; justify-content: space-between; align-items: flex-end; }
 .main-card-label { color: #fff; font-weight: 700; font-size: 0.9em; background: rgba(0,0,0,0.5); padding: 3px 10px; border-radius: 6px; }
@@ -1173,6 +1188,12 @@ onUnmounted(() => {
   .action-btn { font-size: 0.8em; padding: 8px 12px; }
   .overview-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
   .detail-nav { font-size: 2em; width: 40px; height: 60px; }
+}
+
+@media (max-width: 768px) {
+  .image-card img { max-height: max(220px, calc(100dvh - 420px)); }
+  .main-card img { max-height: max(200px, calc(100dvh - 470px)); }
+  .card-deck { min-height: 200px; }
 }
 
 .scan-banner { max-width: 600px; margin: 20px auto; padding: 20px 24px; background: #e3f2fd; border-radius: 14px; border-left: 4px solid #0082c9; text-align: center; }

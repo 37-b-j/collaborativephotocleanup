@@ -64,7 +64,6 @@ onUnmounted(() => {
 </script>
 <style>
 #app { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; max-width: 1200px; margin: 0 auto; padding: 8px 20px 40px 20px; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; overflow: hidden; height: calc(100vh - 50px); }
-@media (max-width: 768px) { #app { padding: 0 8px 30px 8px; max-width: 100vw; } }
 .app-top-bar { flex-shrink: 0; z-index: 0; background: #fff; padding-bottom: 4px; }
 .app-header { text-align: center; margin-bottom: 0; border-bottom: 1px solid #e0e0e0; padding-bottom: 8px; }
 .app-header h1 { color: #333; margin: 0; font-size: 1.8em; }
@@ -75,4 +74,8 @@ onUnmounted(() => {
 .nav-link.active { background: #0082c9; color: #fff !important; }
 main { flex: 1; min-height: 0; overflow-y: scroll; }
 .app-footer { flex-shrink: 0; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e0e0e0; text-align: center; color: #999; font-size: 0.9em; }
+@media (max-width: 768px) {
+  #app { padding: 0 8px 30px 8px; max-width: 100vw; }
+  .app-footer { display: none; }
+}
 </style>

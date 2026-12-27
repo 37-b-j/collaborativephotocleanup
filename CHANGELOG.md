@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.0.33
 
+- **Swipe while scrolling**: A cancelled pointer (vertical scrolling) no longer votes, opens or skips. Vertical gestures do nothing; skipping only via the button.
+- **Several favorites**: The API returns `favorites` per cluster. If the top photo has at least one face, all photos with the same face count are favorites; otherwise only the largest. "Keep favorites" keeps all of them.
+- **Everything at a glance**: On phones image and buttons fit on the screen without scrolling; the footer is hidden.
+- **Standalone PWA**: The app ships its own `img/manifest.json` (`display: standalone`), so the installed app opens without address bar.
+- **Scan only user photos**: The background job only hashes images under `files/` and group folders (no thumbnails, appdata, trash or versions), uses the query builder and resolves mimetype IDs at runtime.
+- **Tests**: Unit tests for tied favorites and the scan query.
 - **Faces from Recognize**: The cluster favorite is now the photo with the most faces detected by the Recognize app (per user), ties go to the largest file. The EXIF-based face count (always 0) was removed.
 - **Without Recognize**: Clustering keeps working, face counts are 0.
 - **Tests**: Added PHPUnit setup (`composer install && composer test`).

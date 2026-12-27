@@ -8,6 +8,8 @@ use OCA\CollaborativePhotoCleanup\Service\PhashCalculator;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJob;
 use OCP\BackgroundJob\TimedJob;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\IMimeTypeLoader;
 use OCP\Files\IRootFolder;
 use OCP\Files\Folder;
 use OCP\Files\File;
@@ -26,6 +28,7 @@ class PhashComputeJob extends TimedJob
         private IRootFolder $rootFolder,
         private IDBConnection $db,
         private LoggerInterface $logger,
+        private IMimeTypeLoader $mimeTypeLoader,
     ) {
         parent::__construct($time);
         $this->setInterval(1800);
@@ -250,11 +253,38 @@ class PhashComputeJob extends TimedJob
 
     private function findUnhashedImagesGlobally(int $limit): array
     {
-        $sql = "SELECT fc.fileid, fc.path FROM oc_filecache fc ";
-        $sql .= "WHERE fc.mimetype IN (4, 7, 41) ";
-        $sql .= "AND fc.fileid NOT IN (SELECT DISTINCT pcc.file_id FROM oc_photocleanup_clusters pcc WHERE pcc.phash != '' AND pcc.phash != '0') ";
-        $sql .= "LIMIT :limit";
-        $stmt = $this->db->executeQuery($sql, ['limit' => $limit], ['limit' => \PDO::PARAM_INT]);
+        $mimeIds = array_map(
+            fn (string $mime): int => $this->mimeTypeLoader->getId($mime),
+            self::SUPPORTED_MIMES
+        );
+
+        // Only real user photos: files/ of a user storage or group folders,
+        // without group folder trash and versions. Underscores are LIKE
+        // wildcards and therefore escaped.
+        $userFiles = $this->db->escapeLikeParameter('files/') . '%';
+        $groupFolders = $this->db->escapeLikeParameter('__groupfolders/') . '%';
+        // notLike() has no ESCAPE clause on SQLite, an unescaped underscore is a harmless wildcard here.
+        $groupFolderTrash = '__groupfolders/trash/%';
+        $groupFolderVersions = '__groupfolders/versions/%';
+
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('fc.fileid', 'fc.path')
+            ->from('filecache', 'fc')
+            ->leftJoin('fc', 'photocleanup_clusters', 'pcc', $qb->expr()->andX(
+                $qb->expr()->eq('pcc.file_id', 'fc.fileid'),
+                $qb->expr()->neq('pcc.phash', $qb->createNamedParameter('')),
+                $qb->expr()->neq('pcc.phash', $qb->createNamedParameter('0'))
+            ))
+            ->where($qb->expr()->in('fc.mimetype', $qb->createNamedParameter($mimeIds, IQueryBuilder::PARAM_INT_ARRAY)))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->like('fc.path', $qb->createNamedParameter($userFiles)),
+                $qb->expr()->like('fc.path', $qb->createNamedParameter($groupFolders))
+            ))
+            ->andWhere($qb->expr()->notLike('fc.path', $qb->createNamedParameter($groupFolderTrash)))
+            ->andWhere($qb->expr()->notLike('fc.path', $qb->createNamedParameter($groupFolderVersions)))
+            ->andWhere($qb->expr()->isNull('pcc.file_id'))
+            ->setMaxResults($limit);
+        $stmt = $qb->executeQuery();
         $files = [];
         while ($row = $stmt->fetch()) {
             $files[] = ['fileId' => (int)$row['fileid'], 'folderPath' => dirname($row['path'])];

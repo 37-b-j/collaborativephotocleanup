@@ -238,12 +238,28 @@ class ClusterService {
                     ];
                 }
 
+                // Tied favorites: if the top image has at least one face, every
+                // image with the same face count is a favorite. Otherwise only
+                // the first (largest) image. Order follows $clusterImages.
+                $topFaces = $clusterImages[0]["faces"];
+                if ($topFaces >= 1) {
+                    $favorites = [];
+                    foreach ($clusterImages as $ci) {
+                        if ($ci["faces"] === $topFaces) {
+                            $favorites[] = $ci["fileId"];
+                        }
+                    }
+                } else {
+                    $favorites = [$clusterImages[0]["fileId"]];
+                }
+
                 $clusterId++;
                 $clusters[] = [
                     "id" => $clusterId,
                     "images" => $clusterImages,
                     "count" => count($clusterImages),
                     "favorite" => $clusterImages[0],
+                    "favorites" => $favorites,
                     "totalFaces" => array_sum(array_column($clusterImages, "faces")),
                 ];
             }
