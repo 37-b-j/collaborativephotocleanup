@@ -28,14 +28,19 @@
           class="sv-star"
           :class="{ on: isStarred(current.fileId) }"
           :aria-pressed="isStarred(current.fileId) ? 'true' : 'false'"
-          :aria-label="isStarred(current.fileId) ? 'Stern entfernen (wird gelöscht)' : 'Stern setzen (behalten)'"
+          :aria-label="isStarred(current.fileId) ? 'Stern entfernen' : 'Stern setzen (behalten)'"
           :disabled="blocked"
           @pointerdown.stop
           @click="toggle(current.fileId)"
         >{{ isStarred(current.fileId) ? '★' : '☆' }}</button>
+        <div v-if="undoText" class="sv-undo" role="status" @pointerdown.stop>
+          <span>{{ undoText }}</span>
+          <button type="button" @click="emit('undo')">Rückgängig</button>
+        </div>
       </div>
 
       <div v-if="!single && current" class="sv-reason">{{ reasonLine }}</div>
+      <div v-if="warning" class="sv-warning">{{ warning }}</div>
 
       <div v-if="!single" class="sv-strip" role="list">
         <button type="button" class="sv-grid-btn" aria-label="Raster öffnen" @click="gridOpen = true">Raster</button>
@@ -100,7 +105,7 @@
       </template>
     </div>
 
-    <div v-if="undoText" class="sv-undo" role="status">
+    <div v-if="undoText && gridOpen" class="sv-undo sv-undo-static" role="status">
       <span>{{ undoText }}</span>
       <button type="button" @click="emit('undo')">Rückgängig</button>
     </div>
@@ -124,7 +129,9 @@ const props = withDefaults(defineProps<{
   busy?: boolean
   error?: string
   undoText?: string
-}>(), { single: false, busy: false, error: "", undoText: "" })
+  /** Optional warning of the face detection, shown as one small line. */
+  warning?: string
+}>(), { single: false, busy: false, error: "", undoText: "", warning: "" })
 
 const emit = defineEmits<{
   (e: "update:stars", stars: Stars): void
@@ -304,7 +311,7 @@ onBeforeUnmount(disarm)
 <style scoped>
 .series-view { height: 100%; display: flex; flex-direction: column; background: #fff; color: #222; box-sizing: border-box; overflow: hidden; }
 .sv-error { flex-shrink: 0; margin: 4px 0; padding: 8px 10px; background: #fdecea; color: #b71c1c; border: 1px solid #f5c2c0; border-radius: 8px; font-weight: 600; font-size: 0.9em; }
-.sv-photo { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; touch-action: pan-y; user-select: none; overflow: hidden; }
+.sv-photo { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; touch-action: pan-y pinch-zoom; user-select: none; overflow: hidden; }
 .sv-photo-card { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
 .sv-photo-img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; border-radius: 8px; pointer-events: none; }
 .sv-title { position: absolute; top: 8px; left: 8px; padding: 4px 10px; background: rgba(0, 0, 0, 0.55); color: #fff; border-radius: 8px; font-weight: 700; font-size: 0.9em; pointer-events: none; }
@@ -337,6 +344,9 @@ onBeforeUnmount(disarm)
 .sv-main.armed { box-shadow: 0 0 0 3px #ffcdd2; }
 .sv-delete { flex: 1; background: #c62828; color: #fff; }
 .sv-keep { flex: 1; background: #2e7d32; color: #fff; }
-.sv-undo { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 4px 4px 4px 12px; background: #323232; color: #fff; border-radius: 10px; font-size: 0.9em; }
+.sv-warning { flex-shrink: 0; padding: 0 2px; font-size: 0.75em; color: #8a6d00; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Undo bar floats over the lower edge of the photo so the photo does not jump. */
+.sv-undo { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; background: rgba(50, 50, 50, 0.92); color: #fff; border-radius: 10px; font-size: 0.9em; }
+.sv-undo-static { position: static; flex-shrink: 0; margin-top: 4px; }
 .sv-undo button { min-height: 44px; padding: 0 14px; border: none; background: transparent; color: #90caf9; font-weight: 700; cursor: pointer; }
 </style>

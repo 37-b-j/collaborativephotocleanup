@@ -24,7 +24,9 @@ cd js && npm ci && npm run build
 
 ## Face rating (`js/src/faceRating/`)
 
-- `score.ts` (scores, `splitCluster`), `sections.ts` (`buildSections`, pure),
+- `score.ts` (scores, `splitCluster`), `series.ts` (`rankSeries`, stars, pure),
+  `seriesUi.ts` (main button texts, swipe rule), `flow.ts` (queue, counters,
+  vote merge with the server, undo plan; pure),
   `detect.ts` (MediaPipe Face Landmarker, only at the boxes from Recognize),
   `cache.ts` (IndexedDB), `settings.ts`, `useFaceRating.ts`.
 - `@mediapipe/tasks-vision` is pinned to exactly 0.10.35: from 1.0 on the

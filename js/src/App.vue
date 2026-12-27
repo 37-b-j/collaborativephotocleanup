@@ -81,7 +81,9 @@ function enforceScroll() {
     app.style.display = 'flex'
     app.style.flexDirection = 'column'
     app.style.overflow = 'hidden'
-    app.style.height = `calc(100vh - ${hh}px)`
+    // dvh keeps the app above the mobile browser bar; vh is the fallback.
+    const unit = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('height', '100dvh') ? '100dvh' : '100vh'
+    app.style.height = `calc(${unit} - ${hh}px)`
   })
 }
 
@@ -95,7 +97,7 @@ onUnmounted(() => {
 })
 </script>
 <style>
-#app { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; max-width: 1200px; margin: 0 auto; padding: 8px 20px 40px 20px; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; overflow: hidden; height: calc(100vh - 50px); }
+#app { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; max-width: 1200px; margin: 0 auto; padding: 8px 20px 40px 20px; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; overflow: hidden; height: calc(100vh - 50px); height: calc(100dvh - 50px); }
 .app-top-bar { flex-shrink: 0; z-index: 0; background: #fff; padding-bottom: 4px; }
 .app-header { text-align: center; margin-bottom: 0; border-bottom: 1px solid #e0e0e0; padding-bottom: 8px; }
 .app-header h1 { color: #333; margin: 0; font-size: 1.8em; }
@@ -104,11 +106,11 @@ onUnmounted(() => {
 .nav-link { padding: 8px 18px; border-radius: 8px; text-decoration: none; color: #555; font-weight: 600; font-size: 0.9em; }
 .nav-link:hover { background: #e0e0e0; color: #333; }
 .nav-link.active { background: #0082c9; color: #fff !important; }
-main { flex: 1; min-height: 0; overflow-y: scroll; }
+main { flex: 1; min-height: 0; overflow-y: auto; }
 .app-footer { flex-shrink: 0; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e0e0e0; text-align: center; color: #999; font-size: 0.9em; }
 .mobile-bar { display: none; }
 @media (max-width: 768px) {
-  #app { padding: 0 8px 30px 8px; max-width: 100vw; }
+  #app { padding: 0 8px calc(6px + env(safe-area-inset-bottom)) 8px; max-width: 100vw; }
   .app-footer { display: none; }
   /* Compact header: one row, max 44 px; desktop header and nav are hidden. */
   .app-top-bar { padding-bottom: 0; }

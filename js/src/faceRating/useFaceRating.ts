@@ -1,4 +1,4 @@
-// Rate the photos of clusters one after another (interface for the sections view).
+// Rate the photos of clusters one after another (used by the series screen).
 import { previewUrl } from '@/utils/previewUrl'
 import { getCached, putCached, type FaceBox, type Measurement } from './cache'
 import { loadLandmarker, rateImage } from './detect'
