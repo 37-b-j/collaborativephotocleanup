@@ -7,7 +7,7 @@
         :disabled="tile.disabled" @click="emit('open', tile.key)">
         <div class="so-head">
           <span class="so-name">{{ tile.title }}</span>
-          <span class="so-count">{{ tile.busy ? '' : (tile.count === 0 ? 'Fertig' : tile.count + ' Fotos') }}</span>
+          <span class="so-count">{{ tile.busy ? '' : (tile.count === 0 ? 'Fertig' : (tile.count === 1 ? '1 Foto' : tile.count + ' Fotos')) }}</span>
         </div>
         <p class="so-sentence">{{ tile.sentence }}</p>
         <template v-if="tile.busy && rating">

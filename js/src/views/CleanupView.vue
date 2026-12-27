@@ -397,8 +397,9 @@ const bulkIds = computed(() => images.value
 const bulkCount = computed(() => bulkIds.value.length)
 const bulkLabel = computed(() => {
   const n = bulkCount.value
-  if (activeSection.value === 'bad') return bulkConfirm.value ? "Wirklich " + n + " Fotos vormerken?" : "Alle zum Löschen vormerken"
-  return bulkConfirm.value ? "Wirklich " + n + " Fotos behalten?" : "Alle behalten"
+  const photos = n === 1 ? "1 Foto" : n + " Fotos"
+  if (activeSection.value === 'bad') return bulkConfirm.value ? "Wirklich " + photos + " vormerken?" : "Alle zum Löschen vormerken"
+  return bulkConfirm.value ? "Wirklich " + photos + " behalten?" : "Alle behalten"
 })
 
 const scanPercent = computed(() => {
@@ -1348,7 +1349,7 @@ onUnmounted(() => {
 })
 </script>
 <style scoped>
-.cleanup-view { position: relative; z-index: 1; max-width: 600px; margin: 0 auto; }
+.cleanup-view { position: relative; z-index: 1; max-width: 600px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 8px 10px 12px; box-sizing: border-box; }
 
 .loading-screen, .error-screen, .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; color: #666; gap: 12px; text-align: center; }
 .empty-icon { font-size: 48px; }
